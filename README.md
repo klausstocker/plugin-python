@@ -173,6 +173,17 @@ Its config script loads editor support if the student script has not been loaded
 For a blank SQL dialog, verify the deployed image contains both SQL scripts and
 that the installed proxy configuration forwards `/pluginsql/`. After deploying
 updated scripts, refresh LeTTo's plugin registration and reload the browser page.
+
+The HTML and rendered-result previews for Python, C/C++ and SQL reuse the
+student editor in read-only mode. They show `indication` from the plugin DTO
+(falling back to the question configuration), without publishing teacher tests
+or preparation SQL. The editor runs in an isolated frame; its scripts and Ace
+are served by the regular public static routes, without `PLUGIN_DEV_UI`.
+The `/image` endpoint returns a bundled, static editor PNG with a short,
+syntax-highlighted example for the plugin language. Regenerate these images
+with `python scripts/render_editor_previews.py` using the existing Pillow
+installation; no browser, execution service, or question data is needed.
+
 Ace is bundled and served by the plugin server, including Python/C++ modes,
 the Monokai and Chrome themes and the search dialog. Editors follow LeTTo's
 design through the bundled `plugintools.js` helpers: dark and soft-dark use Monokai with green

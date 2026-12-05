@@ -1,11 +1,9 @@
 import os
 import re
 import json
-import math
 import base64
 import binascii
 import ast
-import io
 import asyncio
 import logging
 import shutil
@@ -23,6 +21,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import FastAPI, APIRouter, Body, UploadFile, File, Request
 from app.code_execution_endpoints import _file_specs_from_config, get_exec_token, router as code_execution_router
 from app.dev_ui import install_dev_ui
+from app.plugin_preview import editor_preview
 from app.static_resources import install_static_resources
 from app.cpp_execution_endpoints import CPP_SERVICEPATH, router as cpp_execution_router
 from app.sql_execution_endpoints import SQL_SERVICEPATH, router as sql_execution_router
@@ -39,7 +38,6 @@ from app.dataset_helper import (
 )
 from fastapi.responses import PlainTextResponse, FileResponse
 from pydantic import BaseModel, Field, ConfigDict, ValidationError
-from PIL import Image, ImageDraw
 from dataclasses import asdict, dataclass
 from enum import IntEnum
 from shared.question_config import QuestionConfigDto
@@ -333,53 +331,6 @@ def sync_resources_for_webserver() -> None:
             logger.warning("Konnte Ressourcen nicht nach %s kopieren: %s", target, ex)
 
 
-def draw_clock_png(hh: int, mm: int, size: int = 320, bgcolor: str = "white") -> bytes:
-    # Background color mapping similar to Java (white, black, red, green, blue, yellow)
-    bg_map = {
-        "white": (255, 255, 255, 255),
-        "black": (0, 0, 0, 255),
-        "red": (255, 0, 0, 255),
-        "green": (0, 255, 0, 255),
-        "blue": (0, 0, 255, 255),
-        "yellow": (255, 255, 0, 255),
-    }
-    bg = bg_map.get(bgcolor.lower(), (255, 255, 255, 255))
-
-    img = Image.new("RGBA", (size, size), (255, 255, 255, 0))
-    d = ImageDraw.Draw(img)
-    cx, cy = size // 2, size // 2
-    r = int(size * 0.45)
-
-    # face fill + outline
-    d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=bg, outline=(0, 0, 0, 255), width=max(2, size // 100))
-
-    # ticks + numbers
-    for i in range(1, 13):
-        alpha = math.pi / 2 - 2 * math.pi / 12.0 * i
-        x1 = cx + int(r * 0.90 * math.cos(alpha))
-        y1 = cy - int(r * 0.90 * math.sin(alpha))
-        x2 = cx + int(r * 1.00 * math.cos(alpha))
-        y2 = cy - int(r * 1.00 * math.sin(alpha))
-        d.line((x1, y1, x2, y2), fill=(0, 0, 255, 255), width=max(3, size // 90))
-
-    # hands
-    minute_ang = math.pi / 2 - 2 * math.pi * (mm / 60.0)
-    hour_ang = math.pi / 2 - 2 * math.pi * ((hh % 12) / 12.0 + (mm / 720.0))
-
-    def hand(angle: float, length: float, width: int):
-        x = cx + int(length * math.cos(angle))
-        y = cy - int(length * math.sin(angle))
-        d.line((cx, cy, x, y), fill=(0, 0, 0, 255), width=width)
-
-    hand(hour_ang, r * 0.55, max(5, size // 60))
-    hand(minute_ang, r * 0.80, max(4, size // 80))
-    d.ellipse((cx - 6, cy - 6, cx + 6, cy + 6), fill=(0, 0, 0, 255))
-
-    buf = io.BytesIO()
-    img.save(buf, format="PNG")
-    return buf.getvalue()
-
-
 def png_b64(png: bytes) -> str:
     return base64.b64encode(png).decode("ascii")
 
@@ -550,6 +501,7 @@ class PluginRequestDto(BaseModel):
     config: Optional[str] = ""
     params: Optional[str] = ""
     q: Optional[PluginQuestionDto] = None
+    pluginDto: Optional["PluginDto"] = None
     pluginMaximaCalcMode: Optional[PluginMaximaCalcModeDto] = None
 
 
@@ -958,28 +910,25 @@ class PluginPython:
         )
 
     def get_image_base64(self, params: str, q: Optional[PluginQuestionDto]) -> ImageBase64Dto:
-        # determine a "correct" time from q.vars if present, else use current system time (HH:MM)
-        hh = datetime.now().hour
-        mm = datetime.now().minute
-        # allow override in params: time=HH:MM
-        m = re.search(r"time\s*=\s*([0-9]{1,2}:[0-9]{1,2})", params or "")
-        if m:
-            try:
-                hh_s, mm_s = m.group(1).split(":")
-                hh = int(hh_s) % 24
-                mm = int(mm_s) % 60
-            except Exception:
-                logger.exception("Invalid time parameter ignored: %s", params)
-        png = draw_clock_png(hh, mm, 320, bgcolor=self.bgcolor)
-        return ImageBase64Dto(base64Image=png_b64(png), imageInfoDto=ImageInfoDto(filename="", url=""), error=self.configMessage)
-
-    def get_html(self, params: str, q: Optional[PluginQuestionDto]) -> str:
-        # keep it simple: LeTTo JS renders the image from PluginDto; still return a helpful HTML snippet
-        return (
-            '<div class="letto-plugin-python">'
-            '<div class="letto-plugin-python-hint">Write your program in Python</div>'
-            '</div>'
+        plugin = self.INIT_JS.removeprefix("initPlugin")
+        path = os.path.join(os.getenv("RESOURCE_DIR", "/app/resources"),
+                            "plugins", plugin, "editor-preview.png")
+        try:
+            with open(path, "rb") as image:
+                png = image.read()
+        except FileNotFoundError:
+            return ImageBase64Dto(error=f"Editor preview missing for {plugin}")
+        return ImageBase64Dto(
+            base64Image=png_b64(png),
+            imageInfoDto=ImageInfoDto(filename="editor-preview.png", width=1000, height=420,
+                                      unit="px", alternate=f"{plugin} editor example",
+                                      title=f"{plugin} editor example"),
+            error=self.configMessage,
         )
+
+    def get_html(self, params: str, q: Optional[PluginQuestionDto], plugin_dto=None) -> str:
+        return editor_preview(self.INIT_JS.removeprefix("initPlugin"), self.SERVICEPATH,
+                              self.config, plugin_dto)
 
     def get_angabe(self) -> str:
         return "Here part or the whole 'Angabe' will be dsiplayed"
@@ -1052,9 +1001,6 @@ class PluginCpp(PluginPython):
     def get_help(self) -> str:
         return super().get_help().replace("{{CPP_SERVICEPATH}}", html.escape(self.SERVICEPATH, quote=True))
 
-    def get_html(self, params, q):
-        return '<div class="letto-plugin-cpp">Write your program in C or C++</div>'
-
     def score(self, antwort, toleranz, answerDto, grade, config="", pluginDto=None, varsQuestion=None):
         info = PluginScoreInfoDto(
             schuelerErgebnis=CalcErgebnisDto(string=""), zielEinheit=answerDto.ze if answerDto else "",
@@ -1093,9 +1039,6 @@ class PluginSQL(PluginPython):
     ]
     INIT_JS = "initPluginSQL"
     CONFIG_JS = "configPluginSQL"
-
-    def get_html(self, params, q):
-        return '<div class="letto-plugin-sql">Write your SQL statements</div>'
 
     def score(self, antwort, toleranz, answerDto, grade, config="", pluginDto=None, varsQuestion=None):
         info = PluginScoreInfoDto(
@@ -1524,7 +1467,7 @@ def mount_internal_open(router_prefix: str) -> APIRouter:
     @r.post("/gethtml", response_class=PlainTextResponse)
     def get_html(req: PluginRequestDto):
         pi = create_plugin(req.typ or "", req.name or "", req.config or "")
-        return "" if not pi else pi.get_html(req.params or "", req.q)
+        return "" if not pi else pi.get_html(req.params or "", req.q, req.pluginDto)
 
     @r.post("/angabe", response_class=PlainTextResponse)
     def get_angabe(req: PluginRequestDto):
@@ -1605,16 +1548,12 @@ def mount_internal_open(router_prefix: str) -> APIRouter:
 
     @r.post("/renderpluginresult", response_model=PluginRenderDto)
     def render_plugin_result(req: PluginRenderResultRequestDto):
-        # BasePlugin default: returns html showing image + input; we provide minimal html.
         pi = create_plugin(req.typ or "", req.name or "", req.config or "")
         if not pi:
             return PluginRenderDto(source="")
         if req.tex:
             return PluginRenderDto(source="")
-        html = pi.get_html("", None)
-        if req.antwort:
-            html += f"<div>Wert:{req.antwort}</div>"
-        return PluginRenderDto(source=html)
+        return PluginRenderDto(source=pi.get_html("", None, req.pluginDto))
 
     # Liefert die Informationen welche notwendig sind um einen Konfigurationsdialog zu starten<br>
     # Ist die configurationID gesetzt wird eine Konfiguration gestartet und damit auch die restlichen Endpoints für die Konfiguration aktiviert.

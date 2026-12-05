@@ -65,7 +65,7 @@ function initPluginCpp(dtoString, active) {
         active: !!active,
         serviceBase: ((dto.pluginDto && dto.pluginDto.serviceBase) || dto.serviceBase || dtoParams.serviceBase || "/plugincpp").replace(/\/$/, "")
     };
-    const pluginTokenPromise = requestExecutionToken();
+    const pluginTokenPromise = plugin.active ? requestExecutionToken() : Promise.resolve("");
 
     const rootClass = `codeRunner_${plugin.name}`;
     const mainEditorId = `editor_${plugin.name}`;
@@ -105,9 +105,9 @@ function initPluginCpp(dtoString, active) {
     setupBuildInfo();
 
     function drawLayout() {
-        $(pluginContainer).children(".code-runner-root").remove();
+        pluginContainer.querySelectorAll(":scope > .code-runner-root").forEach(element => element.remove());
 
-        $(pluginContainer).append(`
+        pluginContainer.insertAdjacentHTML("beforeend", `
             <div class="${escapeHtmlAttr(rootClass)} code-runner-root" data-service-base="${escapeHtmlAttr(plugin.serviceBase)}" style="--plugin-output-background: white; --plugin-output-color: black;">
                 <div class="container horizontal" id="${containerId}">
                     <div class="panel panel-main" id="${mainPanelId}">

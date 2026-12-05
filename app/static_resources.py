@@ -3,6 +3,7 @@
 import os
 
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 
@@ -11,7 +12,17 @@ def install_static_resources(app: FastAPI, service_path: str, plugin: str = 'Pyt
     directory = os.path.join(resources, f"plugins/{plugin}")
     # Container resources may not exist yet when the application is imported.
     prefixes = ("", service_path.rstrip("/")) if root_alias else (service_path.rstrip("/"),)
+
+    def shared_script(filename: str):
+        def serve():
+            return FileResponse(os.path.join(resources, "plugins", filename), media_type="text/javascript")
+        return serve
+
     for index, prefix in enumerate(dict.fromkeys(prefixes)):
+        # Register before the plugin-specific /static mount.
+        for filename in ("plugintools.js", "editor-theme.js"):
+            app.add_api_route(f"{prefix}/static/shared/{filename}", shared_script(filename),
+                              methods=["GET"], include_in_schema=False)
         app.mount(
             f"{prefix}/static/help",
             StaticFiles(directory=os.path.join(resources, "help"), check_dir=False),
