@@ -1,4 +1,4 @@
-const SQL_CONFIG_TEACHER_SECRET = "-fekiSVXQKlaAmxam_kZBsRQbcJ-pUdhtjEagdUIh9Q";
+const SQL_CONFIG_TEACHER_SECRET = "__GENERATE_AT_STARTUP__";
 
 async function configPluginSQL(dtoString) {
     const dto = JSON.parse(dtoString || '{}');

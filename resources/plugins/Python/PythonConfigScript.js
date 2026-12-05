@@ -1,4 +1,4 @@
-const PYTHON_CONFIG_TEACHER_SECRET = "-O4UMGr5gmgszkx9exe1W4OOg-nd69T03owIjpuV3ec";
+const PYTHON_CONFIG_TEACHER_SECRET = "__GENERATE_AT_STARTUP__";
 
 try {
     $ = jQuery;

@@ -810,8 +810,13 @@ Der Konfigurationsdialog fordert seinen Lehrertoken selbst beim Backend an:
 
 - In `PythonConfigScript.js`, `CppConfigScript.js` und `SQLConfigScript.js` steht
   jeweils die Konstante `PYTHON_CONFIG_TEACHER_SECRET`, `CPP_CONFIG_TEACHER_SECRET`
-  bzw. `SQL_CONFIG_TEACHER_SECRET`. Die mitgelieferten Werte aktivieren die
-  Lehrerdetails ohne weitere Einstellungen in LeTTo.
+  bzw. `SQL_CONFIG_TEACHER_SECRET`. Im Repository/Image steht dort nur der
+  Platzhalter `__GENERATE_AT_STARTUP__`. Beim Start der Anwendung im Container
+  werden drei neue zufällige Secrets erzeugt und in diese Scripts geschrieben,
+  bevor Ressourcen in die Webserver-Volumes kopiert werden und die Registrierung
+  bei LeTTo startet. Auch ein Neustart desselben Containers rotiert die Secrets;
+  ein Neubau des Images ist dafür nicht notwendig. Der Platzhalter selbst wird
+  nie als gültiges Secret akzeptiert.
 - Die Config-Scripts senden das Secret per `POST /exectoken` im JSON-Feld `secret`.
   Das Backend liest die akzeptierten Secrets aus denselben ausgelieferten Dateien
   unter `RESOURCE_DIR/plugins/` und gibt bei passendem, nicht leerem Secret einen
@@ -820,10 +825,12 @@ Der Konfigurationsdialog fordert seinen Lehrertoken selbst beim Backend an:
 - Danach senden beide Dialogtypen ihren Token als `Authorization: Bearer ...`.
   Das Backend erkennt daran die Ausgabeart. Der Lehrertoken ist kein zweiter
   Zusatzheader und wird weder in Aufgaben-DTOs noch in URLs gespeichert.
-  Beide Token werden bei jedem Prozessstart neu erzeugt.
+  Beide Token werden zusätzlich bei jedem Prozessstart neu erzeugt.
 - Die Schülerscripts enthalten kein Config-Secret. Soll ein Config-Script ebenfalls
-  Schülerausgaben erhalten, seine Secret-Konstante auf `""` setzen. Nach Änderungen
-  die Ressourcen neu ausliefern, das Plugin neu starten und den Dialog neu laden.
+  Schülerausgaben erhalten, seine Secret-Konstante auf `""` setzen: explizit leere
+  Werte bleiben beim Start leer. Zum erneuten Aktivieren den Platzhalter eintragen.
+  Nach jedem Containerneustart den Dialog neu laden (gegebenenfalls mit Strg+F5),
+  da bereits geöffnete Dialoge noch alte Secrets und Token verwenden.
   Eine Rollenverwaltung oder besondere Headerbehandlung in LeTTo/Proxy entfällt.
 
 **Grenze dieses Verfahrens:** Das Secret steht im ausgelieferten JavaScript und

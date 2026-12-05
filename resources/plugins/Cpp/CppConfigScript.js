@@ -1,4 +1,4 @@
-const CPP_CONFIG_TEACHER_SECRET = "tSg8WA393qkZjtQ7FRM63eYbWzsyjjovBmnAU6T82y8";
+const CPP_CONFIG_TEACHER_SECRET = "__GENERATE_AT_STARTUP__";
 
 try {
     $ = jQuery;

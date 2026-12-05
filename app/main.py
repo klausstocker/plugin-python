@@ -1406,6 +1406,8 @@ def create_or_update_configuration_state(
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global _registration_task
+    from app.execution_feedback import initialize_teacher_secrets
+    initialize_teacher_secrets()
     sync_resources_for_webserver()
 
     if PLUGIN_REGISTER_ON_READY:

@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
+from fastapi import FastAPI
 
 from app import main, code_execution_endpoints as common
 from shared.check import checkCode
@@ -41,16 +42,75 @@ class TestConfigSecrets(unittest.TestCase):
                 self.assertEqual(configured_teacher_secrets(), ['example-teacher-secret'])
 
     def test_shipped_scripts_can_request_teacher_tokens(self):
-        from app.execution_feedback import configured_teacher_secrets
+        from app.execution_feedback import configured_teacher_secrets, initialize_teacher_secrets
         resources = Path(__file__).resolve().parents[1] / 'resources'
-        with patch.dict(os.environ, {'RESOURCE_DIR': str(resources)}):
-            values = configured_teacher_secrets()
-            self.assertEqual(len(values), 3)
-            client = TestClient(main.app)
-            for prefix, secret in zip(('pluginpython', 'plugincpp', 'pluginsql'), values):
-                token = client.post('/' + prefix + '/exectoken', json={'secret': secret}).json()['token']
-                self.assertNotEqual(token, common.get_exec_token())
-                self.assertEqual(client.get('/' + prefix + '/exectoken', params={'secret': secret}).json()['token'], common.get_exec_token())
+        with tempfile.TemporaryDirectory() as directory:
+            for plugin in ('Python', 'Cpp', 'SQL'):
+                relative = Path('plugins') / plugin / (plugin + 'ConfigScript.js')
+                path = Path(directory) / relative
+                path.parent.mkdir(parents=True)
+                path.write_bytes((resources / relative).read_bytes())
+            with patch.dict(os.environ, {'RESOURCE_DIR': directory}):
+                self.assertEqual(configured_teacher_secrets(), [])
+                client = TestClient(main.app)
+                self.assertEqual(client.post('/pluginpython/exectoken', json={
+                    'secret': '__GENERATE_AT_STARTUP__'}).json()['token'], common.get_exec_token())
+                initialize_teacher_secrets()
+                values = configured_teacher_secrets()
+                self.assertEqual(len(set(values)), 3)
+                for prefix, secret in zip(('pluginpython', 'plugincpp', 'pluginsql'), values):
+                    self.assertGreaterEqual(len(secret), 40)
+                    token = client.post('/' + prefix + '/exectoken', json={'secret': secret}).json()['token']
+                    self.assertNotEqual(token, common.get_exec_token())
+                    self.assertEqual(client.get('/' + prefix + '/exectoken', params={'secret': secret}).json()['token'], common.get_exec_token())
+
+    def test_startup_rotates_before_exporting_and_serving_scripts_and_preserves_empty_secret(self):
+        from app.execution_feedback import configured_teacher_secrets, accepts_teacher_secret
+        from app.static_resources import install_static_resources
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for plugin in ('Python', 'Cpp', 'SQL'):
+                path = root / 'plugins' / plugin / (plugin + 'ConfigScript.js')
+                path.parent.mkdir(parents=True)
+                value = '' if plugin == 'Cpp' else '__GENERATE_AT_STARTUP__'
+                path.write_text(f'const {plugin.upper()}_CONFIG_TEACHER_SECRET = "{value}";\n// Grüße\n', encoding='utf-8')
+            with patch.dict(os.environ, {'RESOURCE_DIR': directory,
+                                       'letto_pathPlugins': str(root / 'export'),
+                                       'letto_pathImages': str(root / 'images')}), patch.object(main, 'PLUGIN_REGISTER_ON_READY', False):
+                app = FastAPI(lifespan=main.lifespan)
+                install_static_resources(app, '/pluginpython')
+                with TestClient(app) as client:
+                    first = configured_teacher_secrets()
+                    self.assertEqual(len(first), 2)
+                    self.assertNotIn('__GENERATE_AT_STARTUP__', first)
+                    served = client.get('/pluginpython/static/PythonConfigScript.js')
+                    self.assertEqual(served.status_code, 200)
+                    self.assertIn(first[0], served.text)
+                    self.assertIn('Grüße', served.text)
+                    for target in (root / 'export', root / 'images' / 'plugins'):
+                        self.assertEqual((target / 'Python/PythonConfigScript.js').read_bytes(), served.content)
+                with TestClient(app):
+                    second = configured_teacher_secrets()
+                    self.assertEqual(len(second), 2)
+                    self.assertTrue(set(first).isdisjoint(second))
+                    self.assertFalse(any(accepts_teacher_secret(value) for value in first))
+                    self.assertTrue(all(accepts_teacher_secret(value) for value in second))
+                    self.assertIn('= "";', (root / 'plugins/Cpp/CppConfigScript.js').read_text(encoding='utf-8'))
+
+    def test_invalid_startup_template_fails_before_replacing_other_scripts(self):
+        from app.execution_feedback import initialize_teacher_secrets
+        with tempfile.TemporaryDirectory() as directory:
+            paths = []
+            for plugin in ('Python', 'Cpp', 'SQL'):
+                path = Path(directory) / 'plugins' / plugin / (plugin + 'ConfigScript.js')
+                path.parent.mkdir(parents=True)
+                path.write_text(f'const {plugin.upper()}_CONFIG_TEACHER_SECRET = "__GENERATE_AT_STARTUP__";', encoding='utf-8')
+                paths.append(path)
+            paths[-1].write_text('// missing declaration', encoding='utf-8')
+            before = [path.read_bytes() for path in paths]
+            with patch.dict(os.environ, {'RESOURCE_DIR': directory}), self.assertRaises(RuntimeError):
+                initialize_teacher_secrets()
+            self.assertEqual([path.read_bytes() for path in paths], before)
 
 
 class TestPythonFeedback(unittest.TestCase):
