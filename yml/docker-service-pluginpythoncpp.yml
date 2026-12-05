@@ -1,6 +1,8 @@
 networks:
   nw-letto:
     external: true
+  jobe-intern:
+    internal: true
 
 # Der Name bestimmt das Projekt und sollte bei jeder yml-Datei unterschiedlich sein - er kann mit -p bei docker-compose überschrieben werden
 name: python-cpp-plugin
@@ -11,6 +13,7 @@ services:
     restart: always
     networks:
       - nw-letto
+      - jobe-intern
     hostname: PythonCppPlugin
     container_name: PythonCppPlugin
     deploy:
@@ -54,6 +57,6 @@ services:
     hostname: PythonCppPlugin-jobe
     restart: always
     ports:
-      - "4000:80"
+      - "127.0.0.1:4000:80"
     networks:
-      - nw-letto
+      - jobe-intern
