@@ -40,17 +40,20 @@
     <ul>
       <li><strong>UnitTest:</strong>
         Enthält die UnitTests, mit denen die eingereichte Lösung geprüft wird.</li>
-      <li><strong>Preview:</strong> Code, der im Beispiel als Angabe/Template vorgegeben wird.</li>
-      <li><strong>Files:</strong> Hier lassen sich zusätzliche Dateien verwalten.</li>
+      <li><strong>Template:</strong> Code, der den Studierenden als Angabe vorgegeben wird.</li>
+      <li><strong>Files:</strong> Zusätzliche Dateien hochladen, herunterladen oder aus der Aufgabe entfernen.</li>
+      <li><strong>Configuration:</strong> CPU-Limit, verfügbare Studentenbuttons, Linter und Formatierung festlegen.</li>
     </ul>
 
     <h2>Buttons</h2>
     <ul>
-      <li><strong>run:</strong> Führt den Code des aktuell geöffneten Editors aus und zeigt dessen Ausgabe an.</li>
+      <li><strong>run:</strong> Führt den Template-Code aus und zeigt dessen Ausgabe an.
+        Nur im Tab <strong>Template</strong> verfügbar; UnitTests mit <strong>check</strong> ausführen.</li>
       <li><strong>Format:</strong> Formatiert den aktiven Code-Editor mit Ruff und speichert das Ergebnis.
         Die Änderung lässt sich im Ace-Editor rückgängig machen. Studierende verwenden <strong>Format Code</strong>.</li>
-      <li><strong>lint:</strong> Prüft den Stil des Codes im aktuell geöffneten Editor anhand der Linter-Konfiguration.</li>
-      <li><strong>check:</strong> Führt die UnitTests mit dem Preview-Code aus und zeigt das Prüfergebnis an.</li>
+      <li><strong>lint:</strong> Prüft im Tab <strong>UnitTest</strong> den Testcode, sonst den Template-Code
+        anhand der Linter-Konfiguration.</li>
+      <li><strong>check:</strong> Führt die UnitTests mit dem Template-Code aus und zeigt das Prüfergebnis an.</li>
       <li><strong>score:</strong> Berechnet die Punkte aus UnitTests und – sofern aktiviert – dem gewichteten
         Linter-Ergebnis.</li>
     </ul>

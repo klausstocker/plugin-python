@@ -7,17 +7,18 @@
 </h1>
 <p>SQL-Aufgaben erstellen, ausprobieren und mit Python-UnitTests bewerten.</p>
 <h2>Beispiele</h2>
-<p>Im Tab <strong>UnitTest</strong> ein Beispiel auswählen und mit <strong>Apply</strong> laden: SELECT, INSERT, UPDATE, DELETE oder JOIN. Vorhandener Code wird nach Rückfrage ersetzt.</p>
+<p>Im Tab <strong>UnitTest</strong> ein Beispiel auswählen und mit <strong>Apply</strong> laden: SELECT, INSERT, UPDATE, DELETE oder JOIN. Das Laden ersetzt Preparation, Template, UnitTests, CPU-Limit und die Einstellung für den Run-Button der Studierenden. Bei abweichendem vorhandenem Code erscheint eine Rückfrage.</p>
 <h2>Kurz erklärt</h2>
 <p><strong>Preparation:</strong> Tabellen und Daten mit SQL anlegen. Jeder Lauf beginnt mit einer neuen SQLite-Datenbank.<br>
 <strong>Template:</strong> SQL-Vorlage für Studierende.<br>
-<strong>UnitTest:</strong> Python-Tests in <code>Checker(unittest.TestCase)</code>; zuvor <code>import unittest</code> und <code>import answer</code>.</p>
+<strong>UnitTest:</strong> Python-Tests in <code>Checker(unittest.TestCase)</code>; zuvor <code>import unittest</code> und <code>import answer</code>.<br>
+<strong>Configuration:</strong> CPU-Limit und den Run-Button der Studierenden festlegen; verfügbare Datensatzvariablen anzeigen.</p>
 <h2>Prüfen und bewerten</h2>
 <p><code>answer.rows</code> und <code>answer.columns</code>: letztes Abfrageergebnis.<br>
 <code>answer.results</code>: alle Ergebnisse mit <code>rows</code> und <code>columns</code>.<br>
 <code>answer.connection.execute(...)</code>: Datenbank prüfen.<br>
 <code>answer.reset()</code> in <code>setUp</code>: Datenbank je Test zurücksetzen.</p>
-<p><strong>Run SQL:</strong> Template ausführen.<br>
+<p><strong>Run SQL:</strong> Preparation und anschließend das Template ausführen, unabhängig vom aktiven Tab.<br>
 <strong>Format:</strong> Aktiven Tab formatieren: SQL mit sqlparse, UnitTests mit Ruff. Rückgängig im Editor ist möglich.<br>
 <strong>Check tests / Calculate score:</strong> Tests ausführen; jeder Test zählt gleich viel. SQL-Fehler ergeben keine Punkte.</p>
 <h2>Configuration</h2>
