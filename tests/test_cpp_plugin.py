@@ -11,6 +11,7 @@ from app import main, cpp_execution_endpoints as cpp, code_execution_endpoints a
 from app.static_resources import install_static_resources
 from app.dev_ui import install_dev_ui
 from shared.check_result import CheckResult
+from shared.jobe_wrapper import RunResult
 from shared.cpp_examples import EXAMPLE_NAMES, cpp_examples
 
 RESOURCES = Path(__file__).resolve().parents[1] / 'resources'
@@ -101,7 +102,7 @@ class TestCppPlugin(unittest.TestCase):
         for language, standard in [('c', '-std=c17'), ('cpp', '-std=c++17')]:
             with patch.object(cpp, 'JobeWrapper') as wrapper:
                 wrapper.createFiles.return_value = []
-                wrapper.return_value.run_test.return_value = MagicMock(timings={})
+                wrapper.return_value.run_test.return_value = RunResult({'outcome': 15, 'stdout': ''})
                 response = self.client.post('/plugincpp/run', headers=self.headers, json={
                     'code': 'int main() { return 0; }',
                     'questionConfigDto': {'language': language, 'cpuTime': 9}})
@@ -118,7 +119,7 @@ class TestCppPlugin(unittest.TestCase):
             for outcome in (15, 11):
                 with self.subTest(language=language, outcome=outcome), patch.object(cpp, 'JobeWrapper') as wrapper:
                     wrapper.return_value.run_test.return_value = RunResult({
-                        'outcome': outcome, 'cmpinfo': 'answer: invalid syntax' if outcome == 11 else ''})
+                        'outcome': outcome, 'cmpinfo': 'answer.cpp:1:1: error: invalid syntax' if outcome == 11 else ''})
                     response = self.client.post('/plugincpp/compile', headers=self.headers, json={
                         'code': 'int answer(void) { return 42; }',
                         'questionConfigDto': {'language': language, 'cpuTime': 9,
@@ -129,7 +130,7 @@ class TestCppPlugin(unittest.TestCase):
                                   response.json()['output'])
                     self.assertIn('Compiler output:', response.json()['output'])
                     self.assertEqual(response.json()['compilerOutput'],
-                                     'answer: invalid syntax' if outcome == 11 else '')
+                                     'answer.cpp:1:1: error: invalid syntax' if outcome == 11 else '')
                     if outcome == 15:
                         self.assertIn('(no compiler diagnostics)', response.json()['output'])
                     args, kwargs = wrapper.return_value.run_test.call_args

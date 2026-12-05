@@ -10,6 +10,10 @@ from fastapi.testclient import TestClient
 sys.path.append(os.path.join(os.path.dirname(__file__), ".."))
 from app.main import app
 from app import code_execution_endpoints
+from shared.check_result import CheckResult
+from shared.score_result import ScoreResult
+from shared.jobe_wrapper import RunResult
+from shared.feedback import python_run_program
 
 
 BASE_PATH = "/pluginpython"
@@ -257,7 +261,7 @@ class TestEndpoints(unittest.TestCase):
     def test_run_uses_configured_cputime(self, jobe_wrapper_mock):
         jobe_wrapper_mock.createFiles.return_value = []
         headers = {"Authorization": f"Bearer {code_execution_endpoints.get_exec_token()}"}
-        jobe_wrapper_mock.return_value.run_test.return_value = "run result"
+        jobe_wrapper_mock.return_value.run_test.return_value = RunResult({'outcome': 15, 'stdout': '1\n'})
 
         response = self.client.post(
             f"{BASE_PATH}/run",
@@ -270,12 +274,12 @@ class TestEndpoints(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         jobe_wrapper_mock.return_value.run_test.assert_called_once_with(
-            "python3", "print(1)", "test.py", [], cputime=12)
+            "python3", python_run_program("print(1)"), "test.py", [], cputime=12)
 
     @patch("app.code_execution_endpoints.checkCode")
     def test_check_uses_configured_cputime(self, check_code_mock):
         headers = {"Authorization": f"Bearer {code_execution_endpoints.get_exec_token()}"}
-        check_code_mock.return_value = "check result"
+        check_code_mock.return_value = CheckResult({'count': 1})
 
         response = self.client.post(
             f"{BASE_PATH}/check",
@@ -293,7 +297,7 @@ class TestEndpoints(unittest.TestCase):
     @patch("app.code_execution_endpoints.scoreCode")
     def test_score_plugin_accepts_comma_decimal_linter_weight(self, score_mock):
         headers = {"Authorization": f"Bearer {code_execution_endpoints.get_exec_token()}"}
-        score_mock.return_value = (0.75, "score result")
+        score_mock.return_value = (0.75, ScoreResult(CheckResult({'count': 4, 'failure_count': 1})))
 
         response = self.client.post(
             f"{BASE_PATH}/scorePlugin",

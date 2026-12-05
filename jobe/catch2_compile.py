@@ -89,6 +89,7 @@ def main():
                 cpu_after.ru_utime + cpu_after.ru_stime - cpu_before.ru_utime - cpu_before.ru_stime)
             status = completed.returncode
             if status:
+                timings['failure_phase'] = phase
                 break
         if mode == 'prepare' and status == 0:
             started = time.perf_counter()

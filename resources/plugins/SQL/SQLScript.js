@@ -48,19 +48,36 @@ var SQLPluginUI = window.SQLPluginUI || (window.SQLPluginUI = (() => {
         }
         return [];
     }
-    function client(service) {
+    function client(service, teacherSecret = '') {
         let token;
         async function request(path, body) {
-            if (!token) {
-                const response = await fetch(service + '/exectoken', {credentials: 'include'});
-                if (!response.ok) throw new Error('Could not load execution token');
-                token = (await response.json()).token;
+            try {
+                if (!token) {
+                    const response = await fetch(service + '/exectoken', teacherSecret
+                        ? {method: 'POST', credentials: 'include', headers: {'Content-Type': 'application/json'},
+                            body: JSON.stringify({secret: teacherSecret})}
+                        : {credentials: 'include'});
+                    if (!response.ok) throw new Error('Die Ausführung ist derzeit nicht möglich. Bitte später erneut versuchen.');
+                    token = (await response.json()).token;
+                }
+                const response = await fetch(service + path, {method: 'POST', credentials: 'include',
+                    headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + token}, body: JSON.stringify(body)});
+                let data;
+                try { data = await response.json(); }
+                catch (_) { throw new Error('Die Ausführung ist derzeit nicht möglich. Bitte später erneut versuchen.'); }
+                if (!data || typeof data !== 'object' || Array.isArray(data)) {
+                    throw new Error('Die Ausführung ist derzeit nicht möglich. Bitte später erneut versuchen.');
+                }
+                if (!response.ok) {
+                    const error = new Error(typeof data.output === 'string' ? data.output : 'Die Ausführung ist derzeit nicht möglich. Bitte später erneut versuchen.');
+                    error.publicMessage = error.message;
+                    throw error;
+                }
+                return data;
+            } catch (error) {
+                if (error.publicMessage) throw error;
+                throw new Error('Die Ausführung ist derzeit nicht möglich. Bitte später erneut versuchen.');
             }
-            const response = await fetch(service + path, {method: 'POST', credentials: 'include',
-                headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + token}, body: JSON.stringify(body)});
-            const data = await response.json();
-            if (!response.ok) throw new Error(data.output || data.detail || 'SQL request failed');
-            return data;
         }
         return request;
     }
@@ -241,10 +258,10 @@ var SQLPluginUI = window.SQLPluginUI || (window.SQLPluginUI = (() => {
             return bindFormatButton({button, output, getTarget, onChange,
                 requestFormat: async (code, filename) => {
                     const data = await request('/format', {code, filename});
-                    if (typeof data.code !== 'string') throw new Error('Formatter returned no code');
+                    if (typeof data.code !== 'string') throw new Error('Die Formatierung ist derzeit nicht möglich.');
                     return data.code;
                 }});
-        } catch (error) { button.title = 'Formatter unavailable: ' + error.message; }
+        } catch (error) { button.title = 'Die Formatierung ist derzeit nicht verfügbar.'; }
     }
     return {decode, base, client, theme, editor, bindFormatting, datasetVariables};
 })());
@@ -442,7 +459,10 @@ function initPluginSQL(dtoString, active) {
             button.disabled = true;
             const output = root.querySelector('pre');
             output.textContent = 'Running SQL…';
-            try { output.textContent = (await request('/run', {code:editor.get(), questionConfigDto:config})).output; }
+            try {
+                const data = await request('/run', {code:editor.get(), questionConfigDto:config});
+                output.textContent = typeof data.output === 'string' ? data.output : 'Die Ausführung ist derzeit nicht möglich. Bitte später erneut versuchen.';
+            }
             catch (error) { output.textContent = error.message; }
             finally { button.disabled = false; }
         });

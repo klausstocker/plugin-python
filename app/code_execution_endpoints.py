@@ -12,6 +12,8 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from app.dataset_helper import dataset_file_from_payload
 from app.formatting_endpoints import format_request
+from app.execution_feedback import check_output, error_output, is_teacher, accepts_teacher_secret, TEACHER_TOKEN, token_from_request
+from shared.feedback import python_run_program, python_run_output, SYSTEM_ERROR
 from shared.check import checkCode
 from shared.jobe_wrapper import JobeWrapper
 from shared.lint import lintCode
@@ -126,34 +128,29 @@ def get_commit_hash() -> str:
 
 
 @router.get(f"{SERVICEPATH}/exectoken")
-async def execution_token():
-    # Deliberately unsecured for now: callers that can load the plugin script fetch
-    # a fresh in-memory token on startup instead of receiving it in persisted DTOs.
+@router.post(f"{SERVICEPATH}/exectoken")
+async def execution_token(request: Request):
+    if request.method == 'POST':
+        try:
+            body = await request.json()
+        except ValueError:
+            return JSONResponse({'output': SYSTEM_ERROR}, status_code=400)
+        secret = body.get('secret') if isinstance(body, dict) else None
+        if accepts_teacher_secret(secret):
+            return JSONResponse({'token': TEACHER_TOKEN})
     return JSONResponse({"token": get_exec_token()})
 
 
 def _extract_exec_token(request: Request) -> str:
-    auth = request.headers.get("authorization", "")
-    if auth.lower().startswith("bearer "):
-        return auth[7:].strip()
-    return (
-        request.headers.get("x-plugin-token")
-        or request.query_params.get("token")
-        or ""
-    ).strip()
+    return token_from_request(request)
 
 
 def _ensure_authorized(request: Request) -> None:
     if not REQUIRE_EXEC_TOKEN:
         return
     presented_token = _extract_exec_token(request)
-    token_matches = bool(EXEC_TOKEN) and hmac.compare_digest(presented_token, EXEC_TOKEN)
-    logger.debug(
-        "Compared plugin execution token: presented=%r expected=%r matches=%s",
-        presented_token,
-        EXEC_TOKEN,
-        token_matches,
-    )
+    token_matches = is_teacher(request) or hmac.compare_digest(presented_token.encode(), EXEC_TOKEN.encode())
+    logger.debug("Execution token accepted=%s", token_matches)
     if not token_matches:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -167,14 +164,14 @@ def _authorize_or_response(request: Request, endpoint: str) -> JSONResponse | No
     except HTTPException as exc:
         logger.warning("Authorization failed for %s: %s", endpoint, exc.detail)
         return JSONResponse(
-            {"detail": exc.detail},
+            {"output": "Die Sitzung ist abgelaufen. Bitte die Seite neu laden."},
             status_code=exc.status_code,
             headers=exc.headers,
         )
     except Exception as exc:
         logger.exception("Unexpected authorization error for %s", endpoint)
         return JSONResponse(
-            {"detail": f"Authorization failed: {exc}"},
+            {"output": SYSTEM_ERROR},
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
     return None
@@ -389,10 +386,12 @@ async def run_code(request: Request):
         code = body['code']
     except Exception as e:
         logger.exception("Invalid /run request")
-        return JSONResponse({'output': f'Invalid run request: {e}'}, status_code=status.HTTP_400_BAD_REQUEST)
+        return JSONResponse({'output': error_output(request, e, 'teacher')}, status_code=status.HTTP_400_BAD_REQUEST)
     try:
         _debug_run_file_metadata(body)
         files = _jobe_files_from_body(body, include_dataset=False)
+        files = [spec for spec in files if spec[1] != 'answer.py']
+        files += JobeWrapper.createFiles({'answer.py': code.encode('utf-8')})
         for file_id, filename, content in files:
             logger.debug(
                 "[pluginpython /run] uploading to Jobe: filename=%r, jobeFileId=%r, size=%s",
@@ -401,11 +400,11 @@ async def run_code(request: Request):
                 len(content),
             )
         jobe = JobeWrapper('jobe:80')
-        result = jobe.run_test('python3', code, 'test.py', files, cputime=_cputime_from_question_config(body.get("questionConfigDto")))
-        return JSONResponse({'output': result.__repr__()})
+        result = jobe.run_test('python3', python_run_program(code), 'test.py', files, cputime=_cputime_from_question_config(body.get("questionConfigDto")))
+        return JSONResponse({'output': python_run_output(result, is_teacher(request))})
     except Exception as e:
         logger.exception("Error running code via Jobe")
-        return JSONResponse({'output': f'Error running code: {e}'})
+        return JSONResponse({'output': error_output(request, e)})
 
 
 @router.post(f"{SERVICEPATH}/lint")
@@ -419,7 +418,7 @@ async def lint_code(request: Request):
         code = body['code']
     except Exception as e:
         logger.exception("Invalid /lint request")
-        return JSONResponse({'output': f'Invalid lint request: {e}'}, status_code=status.HTTP_400_BAD_REQUEST)
+        return JSONResponse({'output': error_output(request, e, 'teacher')}, status_code=status.HTTP_400_BAD_REQUEST)
     question_config = body.get('questionConfigDto') or {}
     linter_config = question_config.get('linterConfig', '') if isinstance(question_config, dict) else ''
     logger.info("Lint request received: codeLength=%s linterConfigLength=%s", len(code), len(linter_config))
@@ -427,7 +426,7 @@ async def lint_code(request: Request):
         score, messages = lintCode(code, linter_config)
     except Exception as e:
         logger.exception("Error linting code")
-        return JSONResponse({'output': f'Error linting code: {e}'})
+        return JSONResponse({'output': error_output(request, e, 'teacher')})
 
     messagesText = f'Your code has been rated: {score:.2f}/10.0'
     for m in messages:
@@ -447,13 +446,13 @@ async def check_code(request: Request):
         testcode = body['testcode']
     except Exception as e:
         logger.exception("Invalid /check request")
-        return JSONResponse({'output': f'Invalid check request: {e}'}, status_code=status.HTTP_400_BAD_REQUEST)
+        return JSONResponse({'output': error_output(request, e, 'teacher')}, status_code=status.HTTP_400_BAD_REQUEST)
     try:
         result = checkCode('jobe:80', code, testcode, files=_jobe_files_from_body(body), cputime=_cputime_from_question_config(body.get('questionConfigDto')))
-        return JSONResponse({'output': result.__repr__()})
+        return JSONResponse({'output': check_output(result, request), 'status': result.status()})
     except Exception as e:
         logger.exception("Error checking code via Jobe")
-        return JSONResponse({'output': f'Error checking code: {e}'})
+        return JSONResponse({'output': error_output(request, e), 'status': 'NotScored'})
 
 
 @router.post(f"{SERVICEPATH}/scorePlugin")
@@ -468,7 +467,7 @@ async def score_plugin(request: Request):
         testcode = body['testcode']
     except Exception as e:
         logger.exception("Invalid /scorePlugin request")
-        return JSONResponse({'output': f'Invalid score request: {e}', 'score': 0.0}, status_code=status.HTTP_400_BAD_REQUEST)
+        return JSONResponse({'output': error_output(request, e, 'teacher'), 'score': 0.0}, status_code=status.HTTP_400_BAD_REQUEST)
 
     question_config = body.get('questionConfigDto') or {}
     linter_config = question_config.get('linterConfig', '') if isinstance(question_config, dict) else ''
@@ -477,10 +476,10 @@ async def score_plugin(request: Request):
 
     try:
         score, result = scoreCode('jobe:80', code, testcode, linter_config, linter_weight, files=_jobe_files_from_body(body), cputime=_cputime_from_question_config(question_config))
-        return JSONResponse({'output': result.__repr__(), 'score': score})
+        return JSONResponse({'output': check_output(result, request), 'score': score, 'status': result.check_result.status()})
     except Exception as e:
         logger.exception("Error scoring code via Jobe")
-        return JSONResponse({'output': f'Error scoring code: {e}', 'score': 0.0})
+        return JSONResponse({'output': error_output(request, e), 'score': 0.0, 'status': 'NotScored'})
 
 
 @router.post(f"{SERVICEPATH}/example")

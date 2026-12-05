@@ -403,7 +403,7 @@ Server build: loading...">?</span>
                         body: JSON.stringify({ code, filename, questionConfigDto: { formatterConfig: dtoData.formatterConfig || "" } })
                     });
                     const data = await readExecutionResponse(response);
-                    if (typeof data.code !== "string") throw new Error("Formatter returned no code");
+                    if (typeof data.code !== "string") throw new Error("Die Formatierung ist derzeit nicht möglich.");
                     return data.code;
                 },
                 getTarget: () => {
@@ -413,7 +413,7 @@ Server build: loading...">?</span>
                 onChange: () => answer.set(plugin.getMainCode())
             });
         } catch (error) {
-            button.title = "Formatter could not be loaded: " + (error.message || error);
+            button.title = "Die Formatierung ist derzeit nicht verfügbar.";
         }
     }
 
@@ -603,9 +603,9 @@ Server build: unavailable`;
                     body: JSON.stringify(payload)
                 });
                 const data = await readExecutionResponse(res);
-                targetEl.textContent = (data && data.output) ? data.output : JSON.stringify(data);
+                targetEl.textContent = typeof data.output === "string" ? data.output : "Die Ausführung ist derzeit nicht möglich. Bitte später erneut versuchen.";
             } catch (error) {
-                targetEl.textContent = "Error: " + (error && error.message ? error.message : "request failed");
+                targetEl.textContent = error.publicMessage || "Die Ausführung ist derzeit nicht möglich. Bitte später erneut versuchen.";
             } finally {
                 btn.disabled = !plugin.active;
                 btn.textContent = originalText;
@@ -634,10 +634,13 @@ Server build: unavailable`;
         try {
             data = JSON.parse(text);
         } catch (_) {
-            throw new Error(`HTTP ${response.status} from ${response.url}: expected JSON, received ${response.headers.get("content-type") || "an unknown content type"}. ${text.replace(/\s+/g, " ").slice(0, 160)}`);
+            throw new Error("Die Ausführung ist derzeit nicht möglich. Bitte später erneut versuchen.");
         }
+        if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Die Ausführung ist derzeit nicht möglich. Bitte später erneut versuchen.");
         if (!response.ok) {
-            throw new Error(`HTTP ${response.status} from ${response.url}: ${data.output || data.detail || data.error || JSON.stringify(data)}`);
+            const error = new Error(typeof data.output === "string" ? data.output : "Die Ausführung ist derzeit nicht möglich. Bitte später erneut versuchen.");
+            error.publicMessage = error.message;
+            throw error;
         }
         return data;
     }

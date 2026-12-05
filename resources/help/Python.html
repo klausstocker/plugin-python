@@ -130,6 +130,14 @@ quote-style = "double"</code></pre>
     </ul>
     <p>Zum lokalen Testen die Datei neben <code>test_answer.py</code> speichern.</p>
 
+    <h2>Fehlermeldungen und Bewertung</h2>
+    <p>Studierende sehen Fehlerdiagnosen ihres eigenen Codes und ausdrücklich formulierte
+      Rückmeldungen aus dem <code>msg</code>-Argument einer Assertion. Interne Testdetails und
+      automatische Assertion-Vergleiche bleiben im Lehrerdialog. Fehler in Lehrertests,
+      Hilfsdateien oder Einstellungen führen zu einer neutralen Meldung und zum Status
+      <code>NotScored</code>. Vollständige Diagnosen im Lehrerdialog setzen einen mit dem Config-Secret
+      angeforderten Lehrertoken voraus; ohne diesen Zugang bleiben sie gesperrt.</p>
+
     <h2>CPU time limit (seconds)</h2>
     <p>Begrenzt die Prozessorzeit für Run, Check und Score (Standard: 5 Sekunden).
       Wartezeiten, etwa durch <code>time.sleep()</code> oder Ein-/Ausgabe, verbrauchen keine CPU-Zeit.

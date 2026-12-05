@@ -44,6 +44,7 @@ from shared.question_config import QuestionConfigDto
 from shared.check import checkCode
 from shared.lint import lintCode
 from shared.score import scoreCode
+from shared.feedback import SYSTEM_ERROR, QUESTION_ERROR
 from shared.jobe_wrapper import JobeWrapper
 from pydantic import ValidationError
 
@@ -966,7 +967,9 @@ class PluginPython:
                 files=file_specs,
                 cputime=cputime,
             )
-            result_text = result.__repr__()
+            result_text = result.student_output()
+            if result.check_result.has_internal_error():
+                logger.error("Private Python scoring diagnostic: %r", result)
             info.punkteIst = float(grade * total_score)
             info.status  = result.check_result.status()
             info.schuelerErgebnis = CalcErgebnisDto(string=result_text)
@@ -974,10 +977,8 @@ class PluginPython:
             info.htmlScoreInfo = f"<pre>{html.escape(result_text)}</pre>"
         except Exception as ex:
             logger.exception("Scoring failed; returning zero score")
-            info.feedback = (
-                f"Error scoring code: {ex}. Please check the validation tests, "
-                "Jobe availability, imports, uploaded files, and the submitted Python syntax."
-            )
+            info.status = "NotScored"
+            info.feedback = QUESTION_ERROR if isinstance(ex, (ValidationError, ValueError, TypeError)) else SYSTEM_ERROR
             info.schuelerErgebnis = CalcErgebnisDto(string=info.feedback)
             info.htmlScoreInfo = f"<pre>{html.escape(info.feedback)}</pre>"
         return info
@@ -1019,10 +1020,13 @@ class PluginCpp(PluginPython):
                 cputime=_extract_cputime(config, pluginDto), compiler_flags=settings.compilerFlags)
             info.punkteIst = float(grade * result.score())
             info.status = result.status()
-            info.feedback = repr(result)
+            info.feedback = result.student_output()
+            if result.has_internal_error():
+                logger.error("Private scoring diagnostic: %r", result)
         except Exception as error:
             logger.exception("C/C++ scoring failed")
-            info.feedback = f"Error scoring C/C++ code: {error}"
+            info.status = "NotScored"
+            info.feedback = QUESTION_ERROR if isinstance(error, (ValidationError, ValueError, TypeError)) else SYSTEM_ERROR
         info.schuelerErgebnis = CalcErgebnisDto(string=info.feedback)
         info.htmlScoreInfo = f"<pre>{html.escape(info.feedback)}</pre>"
         return info
@@ -1058,10 +1062,13 @@ class PluginSQL(PluginPython):
                                files=JobeWrapper.createFiles(files), cputime=settings.cpuTime)
             info.punkteIst = float(grade * result.score())
             info.status = result.status()
-            info.feedback = repr(result)
+            info.feedback = result.student_output()
+            if result.has_internal_error():
+                logger.error("Private scoring diagnostic: %r", result)
         except Exception as error:
             logger.exception("SQL scoring failed")
-            info.feedback = f"Error scoring SQL: {error}"
+            info.status = "NotScored"
+            info.feedback = QUESTION_ERROR if isinstance(error, (ValidationError, ValueError, TypeError)) else SYSTEM_ERROR
         info.schuelerErgebnis = CalcErgebnisDto(string=info.feedback)
         info.htmlScoreInfo = f"<pre>{html.escape(info.feedback)}</pre>"
         return info

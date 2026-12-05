@@ -9,7 +9,8 @@ from pydantic import BaseModel, Field, ValidationError
 from app import code_execution_endpoints as common
 from app.dataset_helper import dataset_file_from_payload
 from app.formatting_endpoints import format_request
-from shared.check_sql import check_sql, sql_program
+from shared.check_sql import check_sql, sql_program, sql_run_output
+from app.execution_feedback import check_output, error_output, is_teacher
 from shared.jobe_wrapper import JobeWrapper
 from shared.question_config import SqlQuestionConfigDto
 from shared.sql_examples import EXAMPLE_NAMES, sql_example
@@ -48,19 +49,19 @@ async def execute(request: Request):
             source = sql_program(data.code, config.preparation)
             result = JobeWrapper(server).run_test('python3', source, 'answer.py', files=files,
                                                  cputime=config.cpuTime)
-            return JSONResponse({'output': repr(result), 'success': result.success(), 'timings': result.timings})
+            return JSONResponse({'output': sql_run_output(result, is_teacher(request)), 'success': result.success(), 'timings': result.timings})
         tests = data.testcode or config.validation
         if not tests.strip():
-            return JSONResponse({'output': 'Python Checker unit tests are required.', 'score': 0.0}, status_code=400)
+            return JSONResponse({'output': error_output(request, 'Python Checker unit tests are required.', 'teacher'), 'score': 0.0}, status_code=400)
         result = check_sql(server, data.code, tests, config.preparation,
                            files=files, cputime=config.cpuTime)
-        return JSONResponse({'output': repr(result), 'score': result.score(), 'status': result.status(),
+        return JSONResponse({'output': check_output(result, request), 'score': result.score(), 'status': result.status(),
                              'elapsedSeconds': perf_counter() - started_at})
     except (ValidationError, ValueError, TypeError) as error:
-        return JSONResponse({'output': f'Invalid SQL request: {error}', 'score': 0.0}, status_code=400)
+        return JSONResponse({'output': error_output(request, error, 'teacher'), 'score': 0.0}, status_code=400)
     except Exception as error:
         common.logger.exception('SQL execution failed')
-        return JSONResponse({'output': f'Error running SQL: {error}', 'score': 0.0,
+        return JSONResponse({'output': error_output(request, error), 'score': 0.0,
                              'elapsedSeconds': perf_counter() - started_at}, status_code=502)
 
 
@@ -85,5 +86,5 @@ async def help_page():
     return FileResponse(os.path.join(os.getenv('RESOURCE_DIR', '/app/resources'), 'help/SQL.html'), media_type='text/html')
 
 
-router.add_api_route('/exectoken', common.execution_token, methods=['GET'])
+router.add_api_route('/exectoken', common.execution_token, methods=['GET', 'POST'])
 router.add_api_route('/buildhash', common.get_buildhash, methods=['GET'])

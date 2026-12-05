@@ -10,7 +10,7 @@ def sql_answer(code, preparation=''):
 
 
 def sql_program(code, preparation=''):
-    return sql_answer(code, preparation) + '''
+    program = sql_answer(code, preparation) + '''
 for index, result in enumerate(results, 1):
     print('Result', index)
     print(' | '.join(result['columns']))
@@ -19,6 +19,34 @@ for index, result in enumerate(results, 1):
 if not results:
     print('SQL executed successfully (no result sets).')
 '''
+    return '''import json, sys, traceback
+try:
+    exec(compile(''' + repr(program) + ''', 'sql_runtime.py', 'exec'))
+except BaseException as error:
+    print('__sql_diagnostic__' + json.dumps({
+        'origin': getattr(error, '_sql_origin', 'system'),
+        'message': type(error).__name__ + ': ' + str(error)}))
+    traceback.print_exc()
+    sys.exit(1)
+'''
+
+
+def sql_run_output(result, teacher=False):
+    import json
+    from shared.feedback import QUESTION_ERROR, SYSTEM_ERROR, run_output
+    if teacher:
+        return repr(result)
+    if '__sql_diagnostic__' in (result.stdout or ''):
+        try:
+            item = json.loads(result.stdout.rsplit('__sql_diagnostic__', 1)[1])
+            if item['origin'] == 'student':
+                return item['message']
+            return QUESTION_ERROR if item['origin'] == 'teacher' else SYSTEM_ERROR
+        except (ValueError, KeyError, TypeError):
+            return SYSTEM_ERROR
+    if result.success():
+        return run_output(result)
+    return SYSTEM_ERROR
 
 
 def check_sql(server, code, testcode, preparation='', files=None, cputime=None):

@@ -6,6 +6,7 @@ from shared.check_result import CheckResult
 from shared.jobe_wrapper import JobeWrapper
 from shared.compiler_flags import parse_compiler_flags
 from shared.cpp_dataset import cpp_dataset_files
+from shared.feedback import failed_check, compiler_origin
 
 REPORT_MARKER = '__catch2_report__\n'
 
@@ -23,17 +24,23 @@ def parse_catch2_report(stdout):
         if successful < 0 or failed < 0 or successful + failed == 0:
             raise ValueError('Catch2 did not run any test cases')
         failures = []
+        diagnostics = []
         for case in root.iter('TestCase'):
             result = case.find('OverallResult')
             if result is not None and result.get('success') == 'false':
                 failures.append(case.get('name', 'Failed Catch2 test case'))
+            if case.find('.//Exception') is not None or case.find('.//FatalErrorCondition') is not None:
+                diagnostics.append({'origin': 'teacher', 'message': 'Unattributed exception during test execution.'})
         return CheckResult({
             'count': successful + failed,
             'failure_count': failed,
             'failures': failures,
+            'student_messages': [],
+            'captured_output': stdout,
+            'diagnostics': diagnostics,
         })
     except (ET.ParseError, ValueError, KeyError, TypeError) as error:
-        return CheckResult({'count': 0, 'errors': [f'Could not read Catch2 result: {error}']})
+        return failed_check(f'Could not read Catch2 result: {error}')
 
 
 def check_catch2(server, code, test_code, language='cpp', files=None, cputime=None, compiler_flags=''):
@@ -53,7 +60,10 @@ def check_catch2(server, code, test_code, language='cpp', files=None, cputime=No
         files=answer_files + auxiliary_files, cputime=cputime,
         parameters={'compileargs': parse_compiler_flags(compiler_flags)})
     if not result.success():
-        return CheckResult({'count': 0, 'errors': [
-            f'Error running Jobe Catch2 tests. {repr(result).strip()}',
-        ]})
+        # Phase metadata comes from the compiler wrapper, never from matching
+        # diagnostic text. Link/runtime failures cannot safely be attributed.
+        phase = result.timings.get('failure_phase')
+        origin = compiler_origin(result.cmpinfo) if phase == 'answer_compile' else 'teacher' if phase in ('test_compile', 'link') else 'system'
+        return failed_check(f'Error running Jobe Catch2 tests. {repr(result).strip()}', origin,
+                            '\n'.join(part for part in (result.cmpinfo, result.stderr) if part))
     return parse_catch2_report(result.stdout)

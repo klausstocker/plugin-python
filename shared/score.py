@@ -7,6 +7,10 @@ def scoreCode(server: str, code: str, testcode: str, linter_config: str = "", li
     check_result = checkCode(server, code, testcode, files=files, cputime=cputime)
     linter_score = 0.0
 
+    if hasattr(check_result, 'has_internal_error') and check_result.has_internal_error():
+        result = ScoreResult(check_result)
+        return result.total_score(), result
+
     if linter_weight != 0.0:
         linter_score, _ = lintCode(code, linter_config)
 

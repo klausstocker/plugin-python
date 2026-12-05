@@ -29,14 +29,22 @@ def reset():
         connection.close()
     connection = sqlite3.connect(':memory:')
     connection.execute('PRAGMA foreign_keys = ON')
-    connection.executescript(preparation)
-    connection.commit()
+    try:
+        connection.executescript(preparation)
+        connection.commit()
+    except sqlite3.Error as error:
+        error._sql_origin = 'teacher'
+        raise
 
     # Student SQL stays inside this database, even when ATTACH uses a URI.
     connection.set_authorizer(lambda action, *args: sqlite3.SQLITE_DENY
                               if action in (sqlite3.SQLITE_ATTACH, sqlite3.SQLITE_DETACH)
                               else sqlite3.SQLITE_OK)
-    results = execute_statements(connection, sql)
+    try:
+        results = execute_statements(connection, sql)
+    except sqlite3.Error as error:
+        error._sql_origin = 'student'
+        raise
     rows = results[-1]['rows'] if results else []
     columns = results[-1]['columns'] if results else []
 

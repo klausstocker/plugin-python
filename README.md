@@ -774,14 +774,64 @@ Externe Open-API (wie Java `@RequestMapping("/pluginpython/api/open")`):
 - Für CI/CD sollte entsprechend `docker build --build-arg PLUGIN_BUILD_HASH=$(git log -1 --format=%h 2>/dev/null || echo unknown) ...` verwendet werden.
 
 ## Absicherung der Code-Execution-Endpunkte
-- Betroffene Endpunkte: `POST /pluginpython/run`, `POST /pluginpython/lint`, `POST /pluginpython/check`, `POST /pluginpython/example`.
+- Betroffene Endpunkte: Ausführung, Formatierung, Prüfung und Bewertung unter `/pluginpython/`, `/plugincpp/` und `/pluginsql/`.
 - Optional aktivierbar über Umgebungsvariablen:
   - `PLUGIN_EXEC_REQUIRE_TOKEN` ist standardmäßig `true` (Prüfung ist damit standardmäßig aktiv).
 - Token-Quelle:
   - Das Service erzeugt beim Start automatisch ein neues `EXEC_TOKEN` (zufällig, pro Prozessstart neu).
-  - Das aktuelle Token wird in die Plugin-Daten (`params.pluginToken`) eingebettet und von den JavaScript-Clients für Requests verwendet.
+  - Die JavaScript-Clients laden das aktuelle Token beim Start über `/exectoken`. Es wird nicht in den Plugin-Daten gespeichert. Ohne Config-Secret ist es ein Schülertoken.
 - Übergabe des Tokens:
   - Bevorzugt: `Authorization: Bearer <token>`
   - Alternativ: Header `X-Plugin-Token: <token>`
   - Alternativ: Query-Parameter `?token=<token>`
-- Die JavaScript-Clients (`initPluginPython`/`configPluginPython`) senden automatisch den Bearer-Token, wenn `dto.params.pluginToken` oder `dto.pluginToken` gesetzt ist.
+- Die JavaScript-Clients senden den geladenen Token automatisch als Bearer-Token.
+
+## Schülerfeedback und Lehrerdetails
+
+Fehler aus Schülercode behalten ihre Originaldiagnose einschließlich Zeilennummern;
+Python-Tracebacks enthalten nur die Stellen im Schülercode. SQL meldet Fehler der
+Schüleranweisungen ohne den generierten Python-Wrapper. Vorgesehene Rückmeldungen
+lassen sich in Python mit dem `msg`-Argument einer unittest-Assertion formulieren.
+Automatische Assertion-Differenzen, Testnamen, Datensatzwerte und interne
+Tracebacks werden nicht als Schülerfeedback übernommen. Eigenständig vom
+Schülerprogramm ausgegebene Texte werden nicht gefiltert.
+
+Bei Fehlern in Lehrertests, SQL-Preparation, Hilfsdateien oder Aufgabeneinstellungen
+erscheint „Die Aufgabe kann derzeit nicht bewertet werden. Bitte die Lehrkraft
+informieren.“ Technische Störungen erhalten eine entsprechende neutrale Meldung.
+Die Bewertungsantwort setzt `status: NotScored`; `punkteIst: 0` ist dann nur der
+numerische Platzhalter des bestehenden DTO, keine abgeschlossene Nullbewertung.
+**Die Behandlung von `NotScored` muss bei der LeTTo-Integration geprüft werden.**
+Unklar zuordenbare Fehler bleiben privat und unbewertet, insbesondere Abbrüche
+während gemeinsamer Testausführung, C/C++-Linkerfehler und nicht zuordenbare
+C++-Exceptions. Normale fehlgeschlagene Assertions bleiben bewertete Ergebnisse.
+
+Der Konfigurationsdialog fordert seinen Lehrertoken selbst beim Backend an:
+
+- In `PythonConfigScript.js`, `CppConfigScript.js` und `SQLConfigScript.js` steht
+  jeweils die Konstante `PYTHON_CONFIG_TEACHER_SECRET`, `CPP_CONFIG_TEACHER_SECRET`
+  bzw. `SQL_CONFIG_TEACHER_SECRET`. Die mitgelieferten Werte aktivieren die
+  Lehrerdetails ohne weitere Einstellungen in LeTTo.
+- Die Config-Scripts senden das Secret per `POST /exectoken` im JSON-Feld `secret`.
+  Das Backend liest die akzeptierten Secrets aus denselben ausgelieferten Dateien
+  unter `RESOURCE_DIR/plugins/` und gibt bei passendem, nicht leerem Secret einen
+  separaten Lehrertoken aus. Ein fehlendes, leeres oder falsches Secret ergibt
+  einen Schülertoken. `GET /exectoken` gibt immer einen Schülertoken aus.
+- Danach senden beide Dialogtypen ihren Token als `Authorization: Bearer ...`.
+  Das Backend erkennt daran die Ausgabeart. Der Lehrertoken ist kein zweiter
+  Zusatzheader und wird weder in Aufgaben-DTOs noch in URLs gespeichert.
+  Beide Token werden bei jedem Prozessstart neu erzeugt.
+- Die Schülerscripts enthalten kein Config-Secret. Soll ein Config-Script ebenfalls
+  Schülerausgaben erhalten, seine Secret-Konstante auf `""` setzen. Nach Änderungen
+  die Ressourcen neu ausliefern, das Plugin neu starten und den Dialog neu laden.
+  Eine Rollenverwaltung oder besondere Headerbehandlung in LeTTo/Proxy entfällt.
+
+**Grenze dieses Verfahrens:** Das Secret steht im ausgelieferten JavaScript und
+kann dort gelesen und zur Anforderung eines Lehrertokens verwendet werden.
+Es trennt die regulären Dialogaufrufe, ist aber keine sichere Zugangskontrolle
+gegen gezielte Anfragen. Bewertungs-DTOs enthalten unabhängig vom verwendeten
+Token immer nur öffentliches Feedback.
+
+Plugin- und Jobe-Image müssen neu gebaut und die Container neu erstellt werden:
+Der C/C++-Compilerwrapper übermittelt jetzt den fehlgeschlagenen Kompilierungsschritt.
+Mit einem alten Jobe-Image werden unklar zuordenbare Diagnosen sicher zurückgehalten.

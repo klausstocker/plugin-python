@@ -1,3 +1,5 @@
+const CPP_CONFIG_TEACHER_SECRET = "tSg8WA393qkZjtQ7FRM63eYbWzsyjjovBmnAU6T82y8";
+
 try {
     $ = jQuery;
 } catch (e) {}
@@ -1480,8 +1482,10 @@ function configPluginCpp(dtoString) {
     async function requestExecutionToken() {
         try {
             const response = await fetch(serviceBase + "/exectoken", {
-                method: "GET",
-                credentials: "include"
+                method: "POST",
+                credentials: "include",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ secret: CPP_CONFIG_TEACHER_SECRET })
             });
             if (!response.ok) throw new Error("Execution token request failed");
             const body = await response.json();

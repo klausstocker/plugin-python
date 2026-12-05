@@ -27,6 +27,11 @@
 In UnitTests: <code>from dataset import DATASET_VARIABLES</code>, dann
 <code>DATASET_VARIABLES["name"].value</code> oder <code>.unit</code>.
 Python-Bezeichner lassen sich direkt importieren, z. B. <code>from dataset import n</code>.</p>
+<h2>Fehlermeldungen und Bewertung</h2>
+<p>Studierende sehen die Originalmeldung bei Fehlern ihrer SQL-Anweisungen sowie ausdrücklich
+formulierte Assertion-Rückmeldungen. Fehler in Preparation, Lehrertests oder Einstellungen erhalten
+eine neutrale Meldung und den Status <code>NotScored</code>. Interne Diagnosen sind nur im
+Lehrerdialog mit einem durch das Config-Secret angeforderten Lehrertoken verfügbar.</p>
 <h2>Umgebung</h2>
 <p>SQLite <strong>3.46.1</strong> über Python in Jobe (am 16.10.2026 im laufenden Jobe-Container geprüft).
 Formatierung im Plugin-Dienst: sqlparse <strong>0.6.0</strong>, Ruff <strong>0.17.0</strong>.

@@ -41,6 +41,9 @@ class RunResult():
         return self._outcome in [0, 15]
     
     def __init__(self, ro: dict):
+        self.cmpinfo = None
+        self.stdout = None
+        self.stderr = None
         self.timings = ro.get('timings', {}) if isinstance(ro, dict) else {}
         if not isinstance(ro, dict) or 'outcome' not in ro:
             print("Bad result object", ro)

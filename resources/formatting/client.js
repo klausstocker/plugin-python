@@ -42,7 +42,7 @@ export function bindFormatButton({ button, output, getTarget, requestFormat, onC
             if (onChange) onChange();
             output.textContent = "Code formatted.";
         } catch (error) {
-            if (button.isConnected) output.textContent = "Formatting failed: " + (error.message || error);
+            if (button.isConnected) output.textContent = error.message || "Die Formatierung ist derzeit nicht möglich.";
         } finally {
             delete button.dataset.requestPending;
             button.textContent = label;

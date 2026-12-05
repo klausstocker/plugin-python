@@ -184,6 +184,14 @@ TEST_CASE("dataset") {
       Eine Datei auswählen, um sie herunterzuladen oder mit <strong>delete selected</strong> aus der Aufgabe zu
       entfernen. Das Entfernen löscht keine gespeicherten Inhalte, die andere Aufgaben verwenden.</p>
 
+    <h2>Fehlermeldungen und Bewertung</h2>
+    <p>Studierende sehen Compilerdiagnosen, die eindeutig zum eigenen Code gehören, und das
+      zusammengefasste Prüfergebnis. Testnamen und interne Testdetails bleiben im Lehrerdialog.
+      Fehler in Lehrertests, Hilfsdateien oder Einstellungen sowie nicht eindeutig zuordenbare
+      Linker- und Laufzeitfehler werden mit einer neutralen Meldung und dem Status
+      <code>NotScored</code> zurückgemeldet. Vollständige Diagnosen im Lehrerdialog setzen einen
+      mit dem Config-Secret angeforderten Lehrertoken voraus; ohne diesen Zugang bleiben sie gesperrt.</p>
+
     <h2>CPU time limit (seconds)</h2>
     <p>Begrenzt die Prozessorzeit für Run, Check und Score (Standard: 5 Sekunden).
       Wartezeiten und Ein-/Ausgabe verbrauchen keine CPU-Zeit. Die angezeigte verstrichene Zeit misst die

@@ -8,7 +8,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from shared.formatting import FormatterUnavailable, format_source
+from shared.formatting import FormatterUnavailable, FormatterSourceError, format_source
+from app.execution_feedback import error_output
 from shared.question_config import QuestionConfigDto, CppQuestionConfigDto, SqlQuestionConfigDto
 
 
@@ -51,9 +52,13 @@ async def format_request(request: Request, cpp: bool = False, sql: bool = False)
         code = await run_in_threadpool(format_source, data.code, language, config)
         return JSONResponse({'code': code, 'output': 'Code formatted.',
                              'timings': {'format_seconds': perf_counter() - started}})
-    except (ValidationError, ValueError, TypeError) as error:
+    except FormatterSourceError as error:
         return JSONResponse({'output': str(error)}, status_code=400)
+    except (ValidationError, ValueError, TypeError) as error:
+        return JSONResponse({'output': error_output(request, error, 'teacher')}, status_code=400)
     except FormatterUnavailable as error:
-        return JSONResponse({'output': str(error)}, status_code=503)
+        return JSONResponse({'output': error_output(request, error)}, status_code=503)
     except subprocess.TimeoutExpired:
         return JSONResponse({'output': 'Formatting timed out.'}, status_code=504)
+    except Exception as error:
+        return JSONResponse({'output': error_output(request, error)}, status_code=502)

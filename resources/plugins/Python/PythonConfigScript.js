@@ -1,3 +1,5 @@
+const PYTHON_CONFIG_TEACHER_SECRET = "-O4UMGr5gmgszkx9exe1W4OOg-nd69T03owIjpuV3ec";
+
 try {
     $ = jQuery;
 } catch (e) {}
@@ -1763,8 +1765,10 @@ function configPluginPython(dtoString) {
     async function requestExecutionToken() {
         try {
             const response = await fetch(serviceBase + "/exectoken", {
-                method: "GET",
-                credentials: "include"
+                method: "POST",
+                credentials: "include",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ secret: PYTHON_CONFIG_TEACHER_SECRET })
             });
             if (!response.ok) throw new Error("Execution token request failed");
             const body = await response.json();

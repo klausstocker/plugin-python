@@ -7,6 +7,8 @@ from pydantic import BaseModel, Field, ValidationError
 
 from app import code_execution_endpoints as common
 from shared.check_catch2 import check_catch2
+from app.execution_feedback import check_output, error_output, is_teacher
+from shared.feedback import run_output, compiler_origin, QUESTION_ERROR
 from shared.cpp_examples import cpp_examples
 from shared.cpp_dataset import cpp_dataset_files_from_payload, cpp_helper_files
 from shared.jobe_wrapper import JobeWrapper
@@ -65,24 +67,33 @@ async def execute(request: Request):
                 parameters=parameters)
             if operation == 'compile':
                 compiler_output = result.cmpinfo or ''
+                if not is_teacher(request) and not result.success() and result.outcome()[0] != 11:
+                    return JSONResponse({'output': run_output(result), 'compilerOutput': '', 'success': False})
+                if (not is_teacher(request) and compiler_output
+                        and compiler_origin(compiler_output) != 'student'):
+                    return JSONResponse({'output': QUESTION_ERROR, 'compilerOutput': '', 'success': result.success()})
                 summary = 'Compilation successful.' if result.success() else f'Compilation failed: {result.outcome()[1]}.'
                 output = summary + '\nCompiler output:\n' + (compiler_output or '(no compiler diagnostics)')
                 if result.stderr:
                     output += '\nstderr:\n' + result.stderr
                 return JSONResponse({'output': output, 'compilerOutput': compiler_output,
                                      'success': result.success(), 'timings': result.timings})
-            return JSONResponse({'output': repr(result), 'timings': result.timings})
+            output = run_output(result, is_teacher(request))
+            if (not is_teacher(request) and result.cmpinfo
+                    and compiler_origin(result.cmpinfo) != 'student'):
+                output = QUESTION_ERROR
+            return JSONResponse({'output': output, 'timings': result.timings})
         if not data.testcode.strip():
-            return JSONResponse({'output': 'Catch2 test code is required.', 'score': 0.0}, status_code=400)
+            return JSONResponse({'output': error_output(request, 'Catch2 test code is required.', 'teacher'), 'score': 0.0}, status_code=400)
         result = check_catch2(JOBE_SERVER, data.code, data.testcode, language=config.language,
                               files=files, cputime=common._cputime_from_question_config(config.model_dump()),
                               compiler_flags=config.compilerFlags)
-        return JSONResponse({'output': repr(result), 'score': result.score(), 'status': result.status()})
+        return JSONResponse({'output': check_output(result, request), 'score': result.score(), 'status': result.status()})
     except (ValidationError, ValueError, TypeError) as error:
-        return JSONResponse({'output': f'Invalid C/C++ request: {error}', 'score': 0.0}, status_code=400)
+        return JSONResponse({'output': error_output(request, error, 'teacher'), 'score': 0.0}, status_code=400)
     except Exception as error:
         common.logger.exception('C/C++ execution failed')
-        return JSONResponse({'output': f'Error running C/C++ code: {error}', 'score': 0.0}, status_code=502)
+        return JSONResponse({'output': error_output(request, error), 'score': 0.0}, status_code=502)
 
 
 @router.post('/example')
@@ -113,7 +124,7 @@ async def help_page():
 
 
 # Share upload storage and authentication while exposing distinct Cpp URLs.
-router.add_api_route('/exectoken', common.execution_token, methods=['GET'])
+router.add_api_route('/exectoken', common.execution_token, methods=['GET', 'POST'])
 router.add_api_route('/buildhash', common.get_buildhash, methods=['GET'])
 router.add_api_route('/files/upload', common.upload_file, methods=['POST'])
 router.add_api_route('/files/delete', common.delete_file, methods=['POST'])

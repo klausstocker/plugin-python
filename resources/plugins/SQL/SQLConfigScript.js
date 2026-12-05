@@ -1,3 +1,5 @@
+const SQL_CONFIG_TEACHER_SECRET = "-fekiSVXQKlaAmxam_kZBsRQbcJ-pUdhtjEagdUIh9Q";
+
 async function configPluginSQL(dtoString) {
     const dto = JSON.parse(dtoString || '{}');
     const container = document.getElementById('configform_div');
@@ -38,7 +40,7 @@ async function configPluginSQL(dtoString) {
     const datasetVariables = SQLPluginUI.datasetVariables(dto.params, dto.pluginDto?.params, dto.q, dto,
         jsonData.q, jsonData, dto.questionConfigDto, config);
     const service = SQLPluginUI.base(dto);
-    const request = SQLPluginUI.client(service);
+    const request = SQLPluginUI.client(service, SQL_CONFIG_TEACHER_SECRET);
     const root = document.createElement('div');
     root.className = 'sql-plugin sql-config';
     root.innerHTML = `<div class="sql-config-main"><div class="sql-editor-tabs" role="tablist" aria-label="Question code">
