@@ -242,7 +242,7 @@ class Checker(unittest.TestCase):
             info = plugin.plugin_general_info('SQL')
             self.assertEqual(info.initPluginJS, 'initPluginSQL')
             self.assertEqual([lib.name for lib in info.javascriptLibrariesLocal], [
-                "plugins/plugintools.js", "plugins/editor-theme.js",
+                "plugins/plugintools.js", "plugins/editor-theme.js", "plugins/config-theme.js",
                 "plugins/SQL/SQLScript.js", "plugins/SQL/SQLConfigScript.js",
             ])
             for lib in info.javascriptLibrariesLocal:

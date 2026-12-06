@@ -67,7 +67,7 @@ async function configPluginSQL(dtoString) {
         <div class="dataset-variable-list"></div></div></section></div>
         <button type="button" data-format disabled>Format</button>
         <button type="button" data-action="run">Run SQL</button>
-        <button type="button" data-action="check">Check tests</button>
+        <button type="button" data-action="check">check</button>
         <button type="button" data-action="scorePlugin">Calculate score</button>
         <pre class="sql-output" role="status"></pre>
         </div><aside class="sql-config-help" aria-label="SQL help">
@@ -78,6 +78,7 @@ async function configPluginSQL(dtoString) {
         <button type="button" data-example-cancel>Cancel</button><button type="button" data-example-confirm>Apply</button></dialog>`;
     container.replaceChildren(root);
     SQLPluginUI.theme(root);
+    window.PluginConfigTheme?.apply(root);
     const datasetList = root.querySelector('.dataset-variable-list');
     if (!datasetVariables.length) {
         const empty = document.createElement('p');

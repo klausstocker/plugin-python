@@ -18,6 +18,13 @@ var PluginEditorTheme = window.PluginEditorTheme || (window.PluginEditorTheme = 
             root.style.setProperty('--plugin-output-color', foreground);
             root.style.setProperty('--sql-bg', background);
             root.style.setProperty('--sql-fg', foreground);
+            // Ionic variables take precedence; these keep standalone dialogs usable.
+            root.setAttribute?.('data-plugin-dark', String(dark));
+            for (const [name, value] of Object.entries(dark ? {
+                bg: '#202124', fg: '#f4f5f8', toolbar: '#2b2d31', border: '#505258', muted: '#b5b7bd'
+            } : {
+                bg: '#fff', fg: '#222428', toolbar: '#f4f5f8', border: '#d7d8da', muted: '#636469'
+            })) root.style.setProperty('--cfg-fallback-' + name, value);
             for (const editor of getEditors()) {
                 editor?.setTheme(dark ? 'ace/theme/monokai' : 'ace/theme/chrome');
             }

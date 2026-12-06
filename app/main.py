@@ -78,6 +78,7 @@ CONF_DETAILED_HELPFILE = "help/Python.html"
 # Javascript Dateien die für dieses Plugin von LeTTo eingebunden werden müssen
 CONF_JSLIBS = [
     "plugins/plugintools.js", "plugins/editor-theme.js",
+    "plugins/config-theme.js",
     "plugins/Python/PythonScript.js", "plugins/Python/PythonConfigScript.js",
 ]
 # Namen der Wiki-Seite wenn eine Doku am LeTTo-Wiki vorliegt
@@ -994,7 +995,7 @@ class PluginCpp(PluginPython):
     HELPFILES = ["plugins/Cpp/Cpp.html"]
     JSLIBS = [
         "plugins/plugintools.js", "plugins/editor-theme.js",
-        "plugins/Cpp/CppScript.js", "plugins/Cpp/CppConfigScript.js",
+        "plugins/config-theme.js", "plugins/Cpp/CppScript.js", "plugins/Cpp/CppConfigScript.js",
     ]
     INIT_JS = "initPluginCpp"
     CONFIG_JS = "configPluginCpp"
@@ -1039,7 +1040,7 @@ class PluginSQL(PluginPython):
     HELPFILES = ["plugins/SQL/SQL.html"]
     JSLIBS = [
         "plugins/plugintools.js", "plugins/editor-theme.js",
-        "plugins/SQL/SQLScript.js", "plugins/SQL/SQLConfigScript.js",
+        "plugins/config-theme.js", "plugins/SQL/SQLScript.js", "plugins/SQL/SQLConfigScript.js",
     ]
     INIT_JS = "initPluginSQL"
     CONFIG_JS = "configPluginSQL"

@@ -194,6 +194,10 @@ The service embeds `plugins/plugintools.js` before `plugins/editor-theme.js`
 and the language scripts in `javascriptLibrariesLocal`; standalone previews
 load the same files in that order. Refresh LeTTo's plugin registration after
 deploying these resources.
+Configuration dialogs share `plugins/config-theme.js`, loaded before the language
+scripts. Its scoped stylesheet uses LeTTo's Ionic color and font variables for
+panels, tabs, inputs and buttons, with light/dark fallbacks for standalone use.
+Code editors and output retain their existing fonts and themes.
 Student browsers need access only to
 your server for the editor. The standalone development dialog still loads
 jQuery from its CDN; LeTTo supplies its own jQuery.

@@ -86,6 +86,7 @@ function configPluginPython(dtoString) {
     const themeRoot = document.querySelector("." + ids.rootClass);
     const updateTheme = window.PluginEditorTheme?.bind(themeRoot, () => [unitEditor, previewEditor]) || (() => {});
     ensureStyles();
+    window.PluginConfigTheme?.apply(themeRoot);
     setupTabs();
     setupSettingsTabs();
     setupResizableSections();

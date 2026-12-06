@@ -68,6 +68,7 @@ initPlugin{plugin}(JSON.stringify({dto}), true);
 <script src="https://code.jquery.com/jquery-4.0.0.min.js"></script>
 <script src="{escape(prefix, quote=True)}/resources/plugins/plugintools.js"></script>
 <script src="{escape(prefix, quote=True)}/resources/plugins/editor-theme.js"></script>
+<script src="{escape(prefix, quote=True)}/resources/plugins/config-theme.js"></script>
 {support_script}
 <script src="{escape(script_url, quote=True)}"></script>
 </head>

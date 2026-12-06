@@ -58,6 +58,8 @@ for (const [theme, dark] of [
         for (const key of ['--plugin-output-color', '--sql-fg']) {
             assert.equal(root.colors.get(key), dark ? 'rgb(70, 242, 70)' : 'black');
         }
+        assert.equal(root.colors.get('--cfg-fallback-bg'), dark ? '#202124' : '#fff');
+        assert.equal(root.colors.get('--cfg-fallback-fg'), dark ? '#f4f5f8' : '#222428');
     });
 }
 
@@ -67,6 +69,7 @@ test('design changes update multiple editors without changing answers or Undo', 
     f.context.PluginEditorTheme.bind(root, () => [first, second]);
     for (const dunkel of [true, false, true]) {
         f.change({dunkel});
+        assert.equal(root.colors.get('--cfg-fallback-bg'), dunkel ? '#202124' : '#fff');
         for (const editor of [first, second]) {
             assert.equal(editor.theme, dunkel ? 'ace/theme/monokai' : 'ace/theme/chrome');
             assert.equal(editor.code, 'saved answer');

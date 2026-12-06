@@ -29,7 +29,7 @@ class TestCppPlugin(unittest.TestCase):
                 info = plugin.plugin_general_info(typ)
                 self.assertEqual(info.initPluginJS, callback)
                 self.assertEqual([lib.name for lib in info.javascriptLibrariesLocal], [
-                    "plugins/plugintools.js", "plugins/editor-theme.js",
+                    "plugins/plugintools.js", "plugins/editor-theme.js", "plugins/config-theme.js",
                     f"plugins/{typ}/{typ}Script.js", f"plugins/{typ}/{typ}ConfigScript.js",
                 ])
                 for lib in info.javascriptLibrariesLocal:

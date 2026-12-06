@@ -73,6 +73,7 @@ class TestDevUi(unittest.TestCase):
             }):
                 app = FastAPI()
                 prefix = f"/custom/{plugin.lower()}"
+                install_static_resources(app, prefix, plugin, root_alias=False)
                 install_dev_ui(app, prefix, plugin)
                 client = TestClient(app)
                 response = client.get(f"{prefix}/dev/student")
@@ -88,6 +89,9 @@ class TestDevUi(unittest.TestCase):
                 config = client.get(f"{prefix}/dev/config").text
                 self.assertLess(config.index('plugins/plugintools.js'), config.index('plugins/editor-theme.js'))
                 self.assertLess(config.index('plugins/editor-theme.js'), config.index(f'plugins/{plugin}/{plugin}ConfigScript.js'))
+                self.assertLess(config.index('plugins/config-theme.js'), config.index(f'plugins/{plugin}/{plugin}ConfigScript.js'))
+                for url in (f"{prefix}/dev/resources/plugins/config-theme.js", f"{prefix}/static/shared/config-theme.js"):
+                    self.assertEqual(client.get(url).content, (resources / "plugins/config-theme.js").read_bytes())
                 match = re.search(rf'initPlugin{plugin}\(JSON.stringify\((.*)\), true\);', response.text)
                 self.assertIsNotNone(match)
                 dto = json.loads(match.group(1))
