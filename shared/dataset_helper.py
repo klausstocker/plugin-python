@@ -149,6 +149,8 @@ def _extract_value(parsed_json: dict[str, Any], calc_string: Any) -> Any:
 def _extract_unit_from_string(calc_string: Any) -> Optional[str]:
     if not isinstance(calc_string, str):
         return None
+    if re.fullmatch(r"\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?\s*", calc_string):
+        return None
     quoted_unit = re.search(r"'([^']+)'", calc_string)
     if quoted_unit:
         return quoted_unit.group(1)

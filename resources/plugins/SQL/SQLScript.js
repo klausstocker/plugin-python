@@ -34,7 +34,8 @@ var SQLPluginUI = window.SQLPluginUI || (window.SQLPluginUI = (() => {
                 const text = typeof result.string === 'string' ? result.string : '';
                 const numeric = text.match(/^\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)/);
                 const quotedUnit = text.match(/'([^']+)'/);
-                const suffixUnit = text.match(/^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?\s*([^\s]+)\s*$/);
+                const unitless = /^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?\s*$/.test(text);
+                const suffixUnit = unitless ? null : text.match(/^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?\s*([^\s]+)\s*$/);
                 const fallbackUnit = cleanUnit(variable?.ze);
                 return {name,
                     value:Object.prototype.hasOwnProperty.call(json, 'd') ? number(json.d) : numeric ? number(numeric[1]) : text,

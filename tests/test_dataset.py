@@ -74,6 +74,22 @@ class TestDatasetVariableExtraction(unittest.TestCase):
             [DatasetVariable(name="i", value=1, unit="m/s")],
         )
 
+    def test_unitless_numbers_have_empty_units(self):
+        for text in ("1", "12", "100", "3.14", "-42", "+42", "1e3", "1e-3", ".25", "42.", " 12 "):
+            for calc_json in (None, {"d": float(text)}):
+                with self.subTest(text=text, calc_json=calc_json):
+                    variables = extract_dataset_variables({"n": {
+                        "calcErgebnisDto": {"string": text, "json": calc_json},
+                        "ze": "10",
+                    }})
+                    self.assertEqual(variables, [DatasetVariable(name="n", value=float(text), unit="")])
+
+    def test_units_after_numbers_are_preserved(self):
+        for text in ("12 m/s", "12m/s", "1e3 m/s", "12'm/s'"):
+            with self.subTest(text=text):
+                variables = extract_dataset_variables({"n": {"calcErgebnisDto": {"string": text}}})
+                self.assertEqual(variables[0].unit, "m/s")
+
     def test_existing_unit_string_is_passed_through(self):
         for unit in ("", "10", "m/s"):
             self.assertEqual(

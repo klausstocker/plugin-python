@@ -167,6 +167,7 @@ function configPluginPython(dtoString) {
 
     function extractDatasetUnitFromString(calcString) {
         if (typeof calcString !== "string") return null;
+        if (/^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?\s*$/.test(calcString)) return null;
         const quoted = calcString.match(/'([^']+)'/);
         if (quoted) return quoted[1];
         const unquoted = calcString.match(/^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?\s*([^\s]+)\s*$/);
