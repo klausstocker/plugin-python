@@ -50,6 +50,7 @@ jobs:
           docker compose -f yml/docker-service-pluginpythoncpp.yml config --quiet
           docker compose -f yml/docker-service-pluginpythoncpp.yml up --pull never --no-build -d --wait --wait-timeout 180
           curl --fail --silent http://127.0.0.1:8209/open/pluginlist | jq -e '. == ["Python","Cpp","SQL"]'
+          python3 scripts/check_compose_scores.py http://127.0.0.1:8209
           for prefix in pluginpython plugincpp pluginsql; do
             curl --fail --silent --output /dev/null "http://127.0.0.1:8209/$prefix/static/shared/plugintools.js"
             curl --fail --silent --output /dev/null "http://127.0.0.1:8209/$prefix/dev/student"
@@ -57,3 +58,11 @@ jobs:
       - name: Show container logs on failure
         if: failure()
         run: docker compose -f yml/docker-service-pluginpythoncpp.yml logs --tail 100
+
+  images-arm64:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash build.sh --no-push
+        env:
+          DOCKER_DEFAULT_PLATFORM: linux/arm64

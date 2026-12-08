@@ -25,7 +25,8 @@ The temporary configuration ID is used by the teacher dialog.
 Run builds from the repository root with `bash build.sh --no-push` on Linux
 or `build.bat --no-push` on Windows. The Programming Dockerfile is
 `plugins/programming/Dockerfile` and both images use the repository root as the
-build context. CI builds for AMD64. To run the application directly from the
+build context. CI builds for AMD64 and ARM64 and grades three reference answers
+against the AMD64 Compose stack. To run the application directly from the
 checkout with the optional local dialogs:
 
 ```bash

@@ -142,8 +142,9 @@ and Jobe. Check the development dialogs after browser-library upgrades.
 
 ## LeTTo browser helpers (2026-11-16)
 
-`core/resources/plugins/plugintools.js` is the supplied LeTTo helper file, included
-unchanged. It has no declared upstream version. Snapshot SHA-256:
+`core/resources/plugins/plugintools.js` starts with the supplied LeTTo helper
+snapshot and appends the shared Programming client functions. The upstream
+snapshot has no declared version. Its original SHA-256 is
 `08d2f0884da11b5059f183e9c2bc041519434d7c254149a71d12ddea3ee1fab9`.
 The exact upstream commit and license metadata were not supplied and remain
 unverified. The [official LeTTo JavaScript documentation](https://doc.letto.at/wiki/Plugins/JavaScript-Schnittstelle/)
