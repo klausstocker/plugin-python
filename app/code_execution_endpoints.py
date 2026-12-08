@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from app.dataset_helper import dataset_file_from_payload
 from app.formatting_endpoints import format_request
 from app.execution_feedback import check_output, error_output, is_teacher, accepts_teacher_secret, TEACHER_TOKEN, token_from_request
-from shared.feedback import python_run_program, python_run_output, SYSTEM_ERROR
+from shared.feedback import python_run_program, python_run_feedback, SYSTEM_ERROR
 from shared.check import checkCode
 from shared.jobe_wrapper import JobeWrapper
 from shared.lint import lintCode
@@ -401,7 +401,7 @@ async def run_code(request: Request):
             )
         jobe = JobeWrapper('jobe:80')
         result = jobe.run_test('python3', python_run_program(code), 'test.py', files, cputime=_cputime_from_question_config(body.get("questionConfigDto")))
-        return JSONResponse({'output': python_run_output(result, is_teacher(request))})
+        return JSONResponse(python_run_feedback(result, is_teacher(request)))
     except Exception as e:
         logger.exception("Error running code via Jobe")
         return JSONResponse({'output': error_output(request, e)})

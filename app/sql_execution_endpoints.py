@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field, ValidationError
 from app import code_execution_endpoints as common
 from app.dataset_helper import dataset_file_from_payload
 from app.formatting_endpoints import format_request
-from shared.check_sql import check_sql, sql_program, sql_run_output
+from shared.check_sql import check_sql, sql_program, sql_run_feedback
 from app.execution_feedback import check_output, error_output, is_teacher
 from shared.jobe_wrapper import JobeWrapper
 from shared.question_config import SqlQuestionConfigDto
@@ -49,7 +49,7 @@ async def execute(request: Request):
             source = sql_program(data.code, config.preparation)
             result = JobeWrapper(server).run_test('python3', source, 'answer.py', files=files,
                                                  cputime=config.cpuTime)
-            return JSONResponse({'output': sql_run_output(result, is_teacher(request)), 'success': result.success(), 'timings': result.timings})
+            return JSONResponse({**sql_run_feedback(result, is_teacher(request)), 'success': result.success(), 'timings': result.timings})
         tests = data.testcode or config.validation
         if not tests.strip():
             return JSONResponse({'output': error_output(request, 'Python Checker unit tests are required.', 'teacher'), 'score': 0.0}, status_code=400)

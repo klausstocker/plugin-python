@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, ValidationError
 from app import code_execution_endpoints as common
 from shared.check_catch2 import check_catch2
 from app.execution_feedback import check_output, error_output, is_teacher
-from shared.feedback import run_output, compiler_origin, QUESTION_ERROR
+from shared.feedback import run_output, compiler_location, compiler_origin, QUESTION_ERROR
 from shared.cpp_examples import cpp_examples
 from shared.cpp_dataset import cpp_dataset_files_from_payload, cpp_helper_files
 from shared.jobe_wrapper import JobeWrapper
@@ -77,12 +77,14 @@ async def execute(request: Request):
                 if result.stderr:
                     output += '\nstderr:\n' + result.stderr
                 return JSONResponse({'output': output, 'compilerOutput': compiler_output,
-                                     'success': result.success(), 'timings': result.timings})
+                                     'success': result.success(), 'timings': result.timings,
+                                     **compiler_location(compiler_output)})
             output = run_output(result, is_teacher(request))
             if (not is_teacher(request) and result.cmpinfo
                     and compiler_origin(result.cmpinfo) != 'student'):
-                output = QUESTION_ERROR
-            return JSONResponse({'output': output, 'timings': result.timings})
+                return JSONResponse({'output': QUESTION_ERROR, 'timings': result.timings})
+            location = compiler_location(result.cmpinfo) if result.outcome()[0] in (11, 12) else {}
+            return JSONResponse({'output': output, 'timings': result.timings, **location})
         if not data.testcode.strip():
             return JSONResponse({'output': error_output(request, 'Catch2 test code is required.', 'teacher'), 'score': 0.0}, status_code=400)
         result = check_catch2(JOBE_SERVER, data.code, data.testcode, language=config.language,

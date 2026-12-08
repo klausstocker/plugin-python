@@ -8,18 +8,23 @@ def execute_statements(connection, source):
     start = 0
     for index, char in enumerate(source):
         if char == ';' and sqlite3.complete_statement(source[start:index + 1]):
-            _execute(connection, source[start:index + 1], results)
+            _execute(connection, source, start, index + 1, results)
             start = index + 1
     if source[start:].strip():
-        _execute(connection, source[start:], results)
+        _execute(connection, source, start, len(source), results)
     return results
 
 
-def _execute(connection, statement, results):
-    cursor = connection.execute(statement)
-    if cursor.description is not None:
-        results.append({'columns': [column[0] for column in cursor.description],
-                        'rows': cursor.fetchall()})
+def _execute(connection, source, start, end, results):
+    statement = source[start:end]
+    try:
+        cursor = connection.execute(statement)
+        if cursor.description is not None:
+            results.append({'columns': [column[0] for column in cursor.description],
+                            'rows': cursor.fetchall()})
+    except sqlite3.Error as error:
+        error._sql_location = {'start': end - len(statement.lstrip()), 'end': end}
+        raise
 
 
 def reset():
