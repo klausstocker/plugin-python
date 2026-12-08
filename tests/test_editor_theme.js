@@ -5,8 +5,8 @@ const path = require('node:path');
 const {test} = require('node:test');
 const vm = require('node:vm');
 
-const plugins = path.join(__dirname, '..', 'resources', 'plugins');
-const source = name => readFileSync(path.join(plugins, name), 'utf8');
+const plugins = path.join(__dirname, '..', 'plugins', 'programming', 'resources', 'plugins');
+const source = name => readFileSync(path.join(name.includes('/') ? plugins : path.join(__dirname, '..', 'core', 'resources', 'plugins'), name), 'utf8');
 
 function fixture({environment, tools = true} = {}) {
     const listeners = new Set();

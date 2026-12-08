@@ -5,16 +5,17 @@ const path = require('node:path');
 const {test} = require('node:test');
 const vm = require('node:vm');
 
-const resources = path.join(__dirname, '..', 'resources', 'plugins');
+const resources = path.join(__dirname, '..', 'plugins', 'programming', 'resources', 'plugins');
 const pythonSource = readFileSync(path.join(resources, 'Python', 'PythonConfigScript.js'), 'utf8');
-const python = vm.createContext({
-    parseMaybeJson: value => typeof value === 'string' ? JSON.parse(value) : value
-});
+const tools = readFileSync(path.join(__dirname, '..', 'core', 'resources', 'plugins', 'plugintools.js'), 'utf8');
+const python = vm.createContext({});
+vm.runInContext(tools, python);
 vm.runInContext(pythonSource.slice(
     pythonSource.indexOf('    function extractDatasetVariableValue('),
-    pythonSource.indexOf('    function parseMaybeJson(')
+    pythonSource.indexOf('    function parseJsonObject(')
 ), python);
 const sql = vm.createContext({window: {}});
+vm.runInContext(tools, sql);
 vm.runInContext(readFileSync(path.join(resources, 'SQL', 'SQLScript.js'), 'utf8'), sql);
 
 for (const [plugin, extract] of [

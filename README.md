@@ -9,6 +9,36 @@ The plugin uses Python 3.14.8; Jobe uses Ubuntu 26.04's Python 3.14.
 See [dependencies and upgrades](DEPENDENCIES.md) for versions, runtime details,
 and the update procedure.
 
+## Repository layout and local verification
+
+- `core/` contains the LeTTo protocol DTOs, service lifecycle, Open API,
+  teacher dialog state, and shared client scripts.
+- `plugins/programming/` contains the Python, C/C++, and SQL plugins, their
+  execution and grading code, resources, and application entry point.
+- `jobe/` contains the execution service. The Compose file and proxy routes
+  continue to use the two existing images and the three existing URL prefixes.
+
+For grading, LeTTo sends the answer and the complete question configuration
+together to `/open/score`. The plugin evaluates each request independently.
+The temporary configuration ID is used by the teacher dialog.
+
+Run builds from the repository root with `bash build.sh --no-push` on Linux
+or `build.bat --no-push` on Windows. The Programming Dockerfile is
+`plugins/programming/Dockerfile` and both images use the repository root as the
+build context. CI builds for AMD64 and ARM64 and grades three reference answers
+against the AMD64 Compose stack. To run the application directly from the
+checkout with the optional local dialogs:
+
+```bash
+RESOURCE_DIR="$PWD/plugins/programming/resources" PLUGIN_DEV_UI=true \
+  PLUGIN_REGISTER_ON_READY=false python -m uvicorn plugins.programming.main:app
+```
+
+The `/dev` routes serve local teacher and student dialogs. For execution and
+grading integration checks, start a test Jobe instance via the existing Compose
+file. Keep test builds local with `--no-push` and use test volumes and a test
+LeTTo setup for deployment checks.
+
 ## Installing the shared Python package
 
 The service helpers are distributed as `letto-pluginpython-shared` 0.1.0
@@ -43,7 +73,7 @@ For distribution and installed-package regression checks:
 
 The build checks the source distribution by building the wheel from it. The
 test runner stages the application and tests outside the checkout without
-`shared/`, verifies the installed package location, and exercises endpoints and
+`plugins/programming/shared/`, verifies the installed package location, and exercises endpoints and
 bundled assets. Optional arguments select additional unittest modules, including
 Jobe integration tests when a Jobe server is available. CI runs the default suite.
 After testing a wheel, reinstall with `pip install -e .` to resume editable work.
@@ -64,7 +94,7 @@ The Format button follows the active teacher tab: sqlparse 0.6.0 for preparation
 and starter SQL, Ruff 0.17.0 for Python tests. Students get Format Code for SQL.
 sqlparse is installed in the plugin service, with fixed defaults and no effect on
 grading. Rebuild the plugin image or reinstall requirements after this addition.
-See [SQL help](resources/help/SQL.html) and the [example](examples/SQL/README.md).
+See [SQL help](plugins/programming/resources/help/SQL.html) and the [example](examples/SQL/README.md).
 With the development UI enabled, open `/pluginsql/dev/config`.
 SQL's Configuration tab contains CPU time, the student Run option, and a table of
 question dataset variables. Python unit tests access them through the generated
@@ -81,7 +111,7 @@ the SQL routes, then refresh the service registration to advertise the new type.
 The student and teacher Format buttons call `/pluginpython/format` (Ruff) and
 `/plugincpp/format` (clang-format). Formatter configuration is saved with each
 question. C/C++ questions also support additional compiler flags for run,
-compile, tests, and grading. See [formatting configuration](resources/formatting/README.md).
+compile, tests, and grading. See [formatting configuration](plugins/programming/resources/formatting/README.md).
 
 Open `http://localhost:8209/plugincpp/dev/config` for the C/C++ development dialog.
 Select C17 or C++17 for answers; teacher tests use Catch2 and default to C++17.
@@ -104,8 +134,8 @@ C++ linkage. The bundled tests use `__has_include("answer.c")` to define
 The C/C++ help includes this pattern for custom tests. The tests themselves are
 always C++, so `__cplusplus` cannot distinguish the answer language.
 
-C/C++ overview help is in `resources/plugins/Cpp/Cpp.html`; detailed help is in
-`resources/help/Cpp.html` and served at `/plugincpp/help`. Its static resources
+C/C++ overview help is in `plugins/programming/resources/plugins/Cpp/Cpp.html`; detailed help is in
+`plugins/programming/resources/help/Cpp.html` and served at `/plugincpp/help`. Its static resources
 are served at `/plugincpp/static/`. Python help remains separate.
 
 For the first deployment after the Docker rename, stop the previous Compose
@@ -209,15 +239,15 @@ Changing the flag requires restarting the plugin process.
 ## Plugin help
 
 Both detailed help pages link to the shared
-[execution environment and tools](resources/help/Environment.html) page, served
+[execution environment and tools](plugins/programming/resources/help/Environment.html) page, served
 at `/pluginpython/static/help/Environment.html` and
 `/plugincpp/static/help/Environment.html` (also `/static/help/Environment.html`).
 It documents verified Jobe Python/library and GCC/G++ versions, Catch2, Pylint,
 Ruff and clang-format, with links to their official documentation. Update its
 dated version snapshot after dependency upgrades; see [dependencies](DEPENDENCIES.md).
 
-`resources/plugins/Python/Python.html` contains the short overview shown by Letto.
-Detailed help lives in `resources/help/Python.html`, is included in the plugin
+`plugins/programming/resources/plugins/Python/Python.html` contains the short overview shown by Letto.
+Detailed help lives in `plugins/programming/resources/help/Python.html`, is included in the plugin
 image, and is served at `/help` (also `/pluginpython/help` through the proxy).
 The configuration dialog receives this detailed help separately from the overview.
 Public plugin resources are served through FastAPI StaticFiles at `/pluginpython/static/`
@@ -770,7 +800,7 @@ Externe Open-API (wie Java `@RequestMapping("/pluginpython/api/open")`):
 
 ## Build-/Commit-Anzeige im Konfigurationsdialog
 - Der Konfigurationsdialog zeigt den direkt im JavaScript eingebetteten Build-Hash und den vom Backend-Endpunkt `GET /pluginpython/buildhash` gemeldeten Hash im Tab `Configuration` an. Wenn beide Werte abweichen, werden beide rot markiert.
-- Der JavaScript-Wert steht als String direkt in `resources/plugins/Python/PythonConfigScript.js` (`PYTHON_CONFIG_SCRIPT_COMMIT_HASH`) und wird nicht vom Python-Backend in die JavaScript-Parameter injiziert; der Backend-Endpunkt liest denselben Build-Wert aus `PLUGIN_BUILD_HASH`.
+- Der JavaScript-Wert steht als String direkt in `plugins/programming/resources/plugins/Python/PythonConfigScript.js` (`PYTHON_CONFIG_SCRIPT_COMMIT_HASH`) und wird nicht vom Python-Backend in die JavaScript-Parameter injiziert; der Backend-Endpunkt liest denselben Build-Wert aus `PLUGIN_BUILD_HASH`.
 - Automatische Aktualisierung:
   1. `build.bat` läuft relativ zu seinem eigenen Verzeichnis (`%~dp0`) und fragt Git nur ab, wenn dort `.git` existiert. Dadurch wird `fatal: Needed a single revision` vermieden, wenn das Skript außerhalb eines Git-Checkouts liegt.
   2. Wenn Git verfügbar ist, verwendet `build.bat` `git -C "%~dp0." rev-parse --short HEAD`; ohne `.git` nutzt es `unknown`. Der Wert wird als Docker-Build-Argument `PLUGIN_BUILD_HASH` übergeben.

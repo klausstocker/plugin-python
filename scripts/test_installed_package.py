@@ -34,15 +34,15 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix='letto-installed-') as directory:
         work = Path(directory)
         # Deliberately omit shared/. Tests may add this staged root to sys.path.
-        for name in ('app', 'tests', 'resources', 'examples', 'scripts'):
+        for name in ('app', 'core', 'plugins', 'tests', 'examples', 'scripts'):
             shutil.copytree(root / name, work / name,
-                            ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+                            ignore=shutil.ignore_patterns('__pycache__', '*.pyc', 'shared'))
         environment = os.environ.copy()
         environment.pop('PYTHONPATH', None)
         environment.update(
             PLUGIN_REGISTER_ON_READY='false',
             PLUGIN_EXEC_TOKEN='installed-package-test-token',
-            RESOURCE_DIR=str(work / 'resources'),
+            RESOURCE_DIR=str(work / 'plugins/programming/resources'),
             PLUGIN_FILE_STORAGE_DIR=str(work / 'files'),
         )
         # -I prevents the checkout and user site-packages from masking the wheel.

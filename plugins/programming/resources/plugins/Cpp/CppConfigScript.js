@@ -11,20 +11,19 @@ function configPluginCpp(dtoString) {
     // Div Element welches im Konfigurations-Formular liegt - MUSS für LETTO SO HEISSEN!!
     const config_form_div = "#configform_div";
     // verstecktes Input-Element für die Eingabe - MUSS für LETTO SO HEISSEN !!
-    const config_form_config = ".configform_config";
     // ------------------------------------------------------------------------------------------------
 
     const dto = JSON.parse(dtoString || "{}");
     const dtoParams = (dto.params && typeof dto.params === "object")
         ? dto.params
         : (dto.pluginDto && dto.pluginDto.params && typeof dto.pluginDto.params === "object" ? dto.pluginDto.params : {});
-    const jsonData = { ...(dto.questionConfigDto || {}), ...parseDtoJsonData(dto) };
+    const jsonData = { ...(dto.questionConfigDto || {}), ...LeTToPluginClient.decodeJsonData(dto) };
     if (!Object.keys(jsonData).length) Object.assign(jsonData, parseJsonObject(dtoParams.config) || {});
 
-    const configField = $(config_form_config)[0];
+    const configField = LeTToPluginClient.configField();
     const pluginTag = dto.tagName || "plugincpp";
-    const serviceBase = ((dto.pluginDto && dto.pluginDto.serviceBase) || dto.serviceBase || dtoParams.serviceBase || "/plugincpp").replace(/\/$/, "");
-    const pluginTokenPromise = requestExecutionToken();
+    const serviceBase = LeTToPluginClient.serviceBase("/plugincpp", dto.pluginDto?.serviceBase, dto.serviceBase, dtoParams.serviceBase);
+    const pluginTokenPromise = LeTToPluginClient.requestToken(serviceBase, CPP_CONFIG_TEACHER_SECRET);
 
     const ids = {
         rootClass: "pluginCppConfigForm",
@@ -64,7 +63,9 @@ function configPluginCpp(dtoString) {
 
     const state = parseConfig(configField && configField.value ? configField.value : "", jsonData);
     const questionConfigDto = parseQuestionConfigDto(configField && configField.value ? configField.value : "", dto);
-    const datasetVariables = parseDatasetVariables(dtoParams.datasetVariables ?? jsonData.datasetVariables ?? questionConfigDto.datasetVariables);
+    const datasetVariables = LeTToPluginClient.namedDatasetVariables(LeTToPluginClient.parseJsonValue(
+        dtoParams.datasetVariables ?? jsonData.datasetVariables ?? questionConfigDto.datasetVariables
+    ));
     // Keep editor callbacks local so reopening the dialog cannot read stale editors.
     const editorAccess = {};
     let unitEditor = null;
@@ -89,18 +90,6 @@ function configPluginCpp(dtoString) {
     saveConfig();
 
 
-    function parseDtoJsonData(sourceDto) {
-        if (!sourceDto || !sourceDto.jsonData) return {};
-        try {
-            try {
-                return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(sourceDto.jsonData), c => c.charCodeAt(0))));
-            } catch (decodeError) {
-                return JSON.parse(sourceDto.jsonData);
-            }
-        } catch (e) {
-            return {};
-        }
-    }
 
     function parseJsonObject(rawValue) {
         if (!rawValue || typeof rawValue !== "string") return null;
@@ -112,13 +101,6 @@ function configPluginCpp(dtoString) {
                 return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(rawValue), c => c.charCodeAt(0))));
             } catch (_) { return null; }
         }
-    }
-
-    function parseDatasetVariables(value) {
-        try {
-            const variables = typeof value === "string" ? JSON.parse(value) : value;
-            return Array.isArray(variables) ? variables.filter(item => item && typeof item.name === "string") : [];
-        } catch (_) { return []; }
     }
 
     function renderDatasetVariables() {
@@ -968,7 +950,7 @@ function configPluginCpp(dtoString) {
                         let blob;
                         if (info.storedName) {
                             const response = await fetch(`${serviceBase}/files/download/${encodeURIComponent(info.storedName)}`, {
-                                headers: await buildAuthHeaders(),
+                                headers: await LeTToPluginClient.authorization(pluginTokenPromise),
                                 credentials: "include"
                             });
                             if (!response.ok) throw new Error(`File download failed (HTTP ${response.status})`);
@@ -1010,7 +992,7 @@ function configPluginCpp(dtoString) {
         formData.append("file", file);
         const response = await fetch(serviceBase + "/files/upload", {
             method: "POST",
-            headers: await buildAuthHeaders(),
+            headers: await LeTToPluginClient.authorization(pluginTokenPromise),
             credentials: "include",
             body: formData
         });
@@ -1037,7 +1019,7 @@ function configPluginCpp(dtoString) {
         try {
             const response = await fetch(serviceBase + "/buildhash", {
                 method: "GET",
-                headers: await buildAuthHeaders(),
+                headers: await LeTToPluginClient.authorization(pluginTokenPromise),
                 credentials: "include"
             });
             if (!response.ok) throw new Error("Build hash request failed");
@@ -1147,7 +1129,7 @@ function configPluginCpp(dtoString) {
                         method: "POST", headers: await buildHeaders(), credentials: "include",
                         body: JSON.stringify({ code, filename, questionConfigDto: { formatterConfig: state.formatterConfig || "" } })
                     });
-                    const data = await readExecutionResponse(response);
+                    const data = await LeTToPluginClient.readTeacherResponse(response);
                     if (typeof data.code !== "string") throw new Error("Formatter returned no code");
                     return data.code;
                 },
@@ -1287,7 +1269,7 @@ function configPluginCpp(dtoString) {
                 credentials: "include",
                 body: JSON.stringify({ index: index, questionConfigDto: buildQuestionConfigDtoPayload() })
             });
-            return await readExecutionResponse(response);
+            return await LeTToPluginClient.readTeacherResponse(response);
         } catch (error) {
             document.getElementById(ids.outputId).textContent = "Error loading example: " + error.message;
             return null;
@@ -1360,7 +1342,7 @@ function configPluginCpp(dtoString) {
                     credentials: "include",
                     body: JSON.stringify(payload)
                 });
-                const data = await readExecutionResponse(response);
+                const data = await LeTToPluginClient.readTeacherResponse(response);
                 const responseText = data && data.output ? data.output : JSON.stringify(data);
                 const limitExceeded = /Error while running code: Time limit exceeded/.test(responseText);
                 outputEl.textContent = showTiming ? `${responseText}\n\n${timingText(limitExceeded)}` : responseText;
@@ -1468,46 +1450,10 @@ function configPluginCpp(dtoString) {
             .replace(/>/g, "&gt;");
     }
 
-    async function readExecutionResponse(response) {
-        const text = await response.text();
-        let data;
-        try {
-            data = JSON.parse(text);
-        } catch (_) {
-            throw new Error(`HTTP ${response.status} from ${response.url}: expected JSON, received ${response.headers.get("content-type") || "an unknown content type"}. ${text.replace(/\s+/g, " ").slice(0, 160)}`);
-        }
-        if (!response.ok) {
-            throw new Error(`HTTP ${response.status} from ${response.url}: ${data.output || data.detail || data.error || JSON.stringify(data)}`);
-        }
-        return data;
-    }
 
-    async function requestExecutionToken() {
-        try {
-            const response = await fetch(serviceBase + "/exectoken", {
-                method: "POST",
-                credentials: "include",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ secret: CPP_CONFIG_TEACHER_SECRET })
-            });
-            if (!response.ok) throw new Error("Execution token request failed");
-            const body = await response.json();
-            return body && body.token ? String(body.token) : "";
-        } catch (e) {
-            return "";
-        }
-    }
 
-    async function buildAuthHeaders() {
-        const headers = {};
-        const token = await pluginTokenPromise;
-        if (token) {
-            headers["Authorization"] = "Bearer " + token;
-        }
-        return headers;
-    }
 
     async function buildHeaders() {
-        return { "Content-Type": "application/json", ...(await buildAuthHeaders()) };
+        return { "Content-Type": "application/json", ...(await LeTToPluginClient.authorization(pluginTokenPromise)) };
     }
 }

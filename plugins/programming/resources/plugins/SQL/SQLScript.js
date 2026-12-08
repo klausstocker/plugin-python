@@ -1,24 +1,17 @@
 /* Shared SQL editor support. Uses the existing local Ace runtime. */
 var SQLPluginUI = window.SQLPluginUI || (window.SQLPluginUI = (() => {
-    function decode(dto) {
-        if (!dto.jsonData) return {};
-        try { return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(dto.jsonData), c => c.charCodeAt(0)))); }
-        catch (_) { try { return JSON.parse(dto.jsonData); } catch (_) { return {}; } }
-    }
-    function base(dto) {
-        return (dto.serviceBase || dto.params?.serviceBase || dto.pluginDto?.params?.serviceBase || '/pluginsql').replace(/\/$/, '');
-    }
+    const decode = dto => LeTToPluginClient.decodeJsonData(dto);
+    const base = dto => LeTToPluginClient.serviceBase(
+        '/pluginsql', dto.serviceBase, dto.params?.serviceBase, dto.pluginDto?.params?.serviceBase
+    );
     function datasetVariables(...sources) {
-        const parse = value => {
-            if (typeof value !== 'string') return value;
-            try { return JSON.parse(value); } catch (_) { return null; }
-        };
+        const parse = LeTToPluginClient.parseJsonValue;
         const cleanUnit = value => String(value ?? '').split(',')[0].replace(/^['"]+|['"]+$/g, '').trim();
         const number = value => typeof value === 'string' && value.trim() && !Number.isNaN(Number(value)) ? Number(value) : value;
         function extract(source) {
             source = parse(source);
             if (!source || typeof source !== 'object') return [];
-            if (Array.isArray(source)) return source.filter(item => item && typeof item.name === 'string' && item.name)
+            if (Array.isArray(source)) return LeTToPluginClient.namedDatasetVariables(source, true)
                 .map(item => ({name:item.name, value:item.value, unit:item.unit || ''}));
             if (source.datasetVariables != null) return extract(source.datasetVariables);
             if (source.params) {
@@ -32,15 +25,13 @@ var SQLPluginUI = window.SQLPluginUI || (window.SQLPluginUI = (() => {
                 const result = variable?.calcErgebnisDto || {};
                 const json = parse(result.json) || {};
                 const text = typeof result.string === 'string' ? result.string : '';
-                const numeric = text.match(/^\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)/);
-                const quotedUnit = text.match(/'([^']+)'/);
-                const unitless = /^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?\s*$/.test(text);
-                const suffixUnit = unitless ? null : text.match(/^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?\s*([^\s]+)\s*$/);
-                const fallbackUnit = cleanUnit(variable?.ze);
-                return {name,
-                    value:Object.prototype.hasOwnProperty.call(json, 'd') ? number(json.d) : numeric ? number(numeric[1]) : text,
-                    unit:cleanUnit(json.originalEinheitString || json.grundEinheitString || quotedUnit?.[1] || suffixUnit?.[1]
-                        || (/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(fallbackUnit) ? '' : fallbackUnit))};
+                const fallbackUnit = LeTToPluginClient.datasetUnitFromZe(cleanUnit(variable?.ze));
+                return {
+                    name,
+                    value: LeTToPluginClient.datasetValue(json, text, number),
+                    unit: cleanUnit(json.originalEinheitString || json.grundEinheitString ||
+                        LeTToPluginClient.datasetTextUnit(text) || fallbackUnit)
+                };
             });
         }
         for (const source of sources) {
@@ -63,18 +54,7 @@ var SQLPluginUI = window.SQLPluginUI || (window.SQLPluginUI = (() => {
                 }
                 const response = await fetch(service + path, {method: 'POST', credentials: 'include',
                     headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + token}, body: JSON.stringify(body)});
-                let data;
-                try { data = await response.json(); }
-                catch (_) { throw new Error('Die Ausführung ist derzeit nicht möglich. Bitte später erneut versuchen.'); }
-                if (!data || typeof data !== 'object' || Array.isArray(data)) {
-                    throw new Error('Die Ausführung ist derzeit nicht möglich. Bitte später erneut versuchen.');
-                }
-                if (!response.ok) {
-                    const error = new Error(typeof data.output === 'string' ? data.output : 'Die Ausführung ist derzeit nicht möglich. Bitte später erneut versuchen.');
-                    error.publicMessage = error.message;
-                    throw error;
-                }
-                return data;
+                return await LeTToPluginClient.readExecutionResponse(response);
             } catch (error) {
                 if (error.publicMessage) throw error;
                 throw new Error('Die Ausführung ist derzeit nicht möglich. Bitte später erneut versuchen.');
@@ -268,36 +248,7 @@ var SQLPluginUI = window.SQLPluginUI || (window.SQLPluginUI = (() => {
 })());
 
 
-// Keep answer ownership on the field: LeTTo may reuse it between previews.
-function bindSQLAnswer(container, tagName, defaultCode, active) {
-    let field = null;
-    for (let scope = container; scope; scope = scope.parentElement) {
-        const matches = scope.getElementsByClassName(tagName + "_inp");
-        if (matches.length === 1) { field = matches[0]; break; }
-        if (matches.length > 1) break; // Never pick another question's first field.
-    }
-    const key = JSON.stringify(["SQL", tagName, defaultCode]);
-    const previous = field?._pluginCodeAnswer;
-    // A changed server value is authoritative, including on a reused field.
-    const stale = previous && previous.key !== key && field.value === previous.value;
-    const initial = !field || stale ? defaultCode
-        : field.value || (previous?.key === key ? "" : defaultCode);
-    const owner = {key, value: initial};
-    if (active && field) {
-        field._pluginCodeAnswer = owner;
-        field.value = initial;
-    }
-    return {
-        initial,
-        set(value) {
-            if (active && field && container.isConnected && field.isConnected
-                    && field._pluginCodeAnswer === owner) {
-                field.value = value;
-                owner.value = value;
-            }
-        }
-    };
-}
+
 function initPluginSQL(dtoString, active) {
     const dto = JSON.parse(dtoString || '{}');
     const container = document.getElementById(dto.tagName + '_div');
@@ -306,7 +257,7 @@ function initPluginSQL(dtoString, active) {
     const service = SQLPluginUI.base(dto);
     const request = SQLPluginUI.client(service);
     const defaultMain = config.indication ?? '-- Write your SQL here\n';
-    const answer = bindSQLAnswer(container, dto.tagName, defaultMain, active);
+    const answer = LeTToPluginClient.bindAnswer("SQL", container, dto.tagName, defaultMain, active);
     const initial = answer.initial;
     container.querySelector('.sql-plugin')?.remove();
     const root = document.createElement('div');

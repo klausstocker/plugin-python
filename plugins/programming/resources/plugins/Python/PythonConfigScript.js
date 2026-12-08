@@ -11,19 +11,18 @@ function configPluginPython(dtoString) {
     // Div Element welches im Konfigurations-Formular liegt - MUSS für LETTO SO HEISSEN!!
     const config_form_div = "#configform_div";
     // verstecktes Input-Element für die Eingabe - MUSS für LETTO SO HEISSEN !!
-    const config_form_config = ".configform_config";
     // ------------------------------------------------------------------------------------------------
 
     const dto = JSON.parse(dtoString || "{}");
     const dtoParams = (dto.params && typeof dto.params === "object")
         ? dto.params
         : (dto.pluginDto && dto.pluginDto.params && typeof dto.pluginDto.params === "object" ? dto.pluginDto.params : {});
-    const jsonData = parseDtoJsonData(dto);
+    const jsonData = LeTToPluginClient.decodeJsonData(dto);
 
-    const configField = $(config_form_config)[0];
+    const configField = LeTToPluginClient.configField();
     const pluginTag = dto.tagName || "pluginpython";
-    const serviceBase = ((dto.pluginDto && dto.pluginDto.serviceBase) || dto.serviceBase || dtoParams.serviceBase || "/pluginpython").replace(/\/$/, "");
-    const pluginTokenPromise = requestExecutionToken();
+    const serviceBase = LeTToPluginClient.serviceBase("/pluginpython", dto.pluginDto?.serviceBase, dto.serviceBase, dtoParams.serviceBase);
+    const pluginTokenPromise = LeTToPluginClient.requestToken(serviceBase, PYTHON_CONFIG_TEACHER_SECRET);
 
     const ids = {
         rootClass: "pluginPythonConfigForm",
@@ -120,7 +119,7 @@ function configPluginPython(dtoString) {
     function extractDatasetVariables(value) {
         if (!value || typeof value !== "object") return [];
         if (Array.isArray(value)) return normalizeDatasetVariableList(value);
-        if (value.datasetVariables != null) return extractDatasetVariables(parseMaybeJson(value.datasetVariables));
+        if (value.datasetVariables != null) return extractDatasetVariables(LeTToPluginClient.parseJsonValue(value.datasetVariables));
         if (value.params && typeof value.params === "object") {
             const fromParams = extractDatasetVariables(value.params);
             if (fromParams.length) return fromParams;
@@ -130,8 +129,7 @@ function configPluginPython(dtoString) {
     }
 
     function normalizeDatasetVariableList(value) {
-        return value
-            .filter((item) => item && typeof item === "object" && typeof item.name === "string" && item.name)
+        return LeTToPluginClient.namedDatasetVariables(value, true)
             .map((item) => ({ name: item.name, value: item.value, unit: item.unit }));
     }
 
@@ -148,30 +146,13 @@ function configPluginPython(dtoString) {
 
     function extractDatasetVariableValue(variableDto) {
         const calcResult = variableDto && typeof variableDto === "object" ? variableDto.calcErgebnisDto : null;
-        const parsedJson = parseMaybeJson(calcResult && calcResult.json) || {};
+        const parsedJson = LeTToPluginClient.parseJsonValue(calcResult && calcResult.json) || {};
         const calcString = calcResult && typeof calcResult.string === "string" ? calcResult.string : "";
-        const explicitUnit = parsedJson.originalEinheitString || parsedJson.grundEinheitString || extractDatasetUnitFromString(calcString);
+        const explicitUnit = parsedJson.originalEinheitString || parsedJson.grundEinheitString || LeTToPluginClient.datasetTextUnit(calcString);
         return {
-            value: extractDatasetValue(parsedJson, calcString),
-            unit: explicitUnit ? cleanDatasetUnit(explicitUnit) : unitFromZe(variableDto && variableDto.ze)
+            value: LeTToPluginClient.datasetValue(parsedJson, calcString, normalizeDatasetNumber),
+            unit: explicitUnit ? cleanDatasetUnit(explicitUnit) : LeTToPluginClient.datasetUnitFromZe(cleanDatasetUnit(variableDto && variableDto.ze))
         };
-    }
-
-    function extractDatasetValue(parsedJson, calcString) {
-        if (Object.prototype.hasOwnProperty.call(parsedJson, "d")) {
-            return normalizeDatasetNumber(parsedJson.d);
-        }
-        const match = typeof calcString === "string" ? calcString.match(/^\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)/) : null;
-        return match ? normalizeDatasetNumber(match[1]) : calcString;
-    }
-
-    function extractDatasetUnitFromString(calcString) {
-        if (typeof calcString !== "string") return null;
-        if (/^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?\s*$/.test(calcString)) return null;
-        const quoted = calcString.match(/'([^']+)'/);
-        if (quoted) return quoted[1];
-        const unquoted = calcString.match(/^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?\s*([^\s]+)\s*$/);
-        return unquoted ? unquoted[1] : null;
     }
 
     function normalizeDatasetNumber(value) {
@@ -186,35 +167,6 @@ function configPluginPython(dtoString) {
         if (unitText.indexOf(",") >= 0) unitText = unitText.split(",", 1)[0];
         unitText = unitText.replace(/^['"]+|['"]+$/g, "").trim();
         return unitText;
-    }
-
-    function unitFromZe(ze) {
-        const unit = cleanDatasetUnit(ze);
-        // Numeric-only metadata is not a physical unit.
-        return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(unit) ? "" : unit;
-    }
-
-    function parseMaybeJson(value) {
-        if (typeof value !== "string") return value;
-        if (!value) return null;
-        try {
-            return JSON.parse(value);
-        } catch (e) {
-            return null;
-        }
-    }
-
-    function parseDtoJsonData(sourceDto) {
-        if (!sourceDto || !sourceDto.jsonData) return {};
-        try {
-            try {
-                return JSON.parse(new TextDecoder("utf-8").decode(Uint8Array.from(atob(sourceDto.jsonData), c => c.charCodeAt(0))));
-            } catch (decodeError) {
-                return JSON.parse(sourceDto.jsonData);
-            }
-        } catch (e) {
-            return {};
-        }
     }
 
     function parseJsonObject(rawValue) {
@@ -1192,7 +1144,7 @@ function configPluginPython(dtoString) {
                         let blob;
                         if (info.storedName) {
                             const response = await fetch(`${serviceBase}/files/download/${encodeURIComponent(info.storedName)}`, {
-                                headers: await buildAuthHeaders(),
+                                headers: await LeTToPluginClient.authorization(pluginTokenPromise),
                                 credentials: "include"
                             });
                             if (!response.ok) throw new Error(`File download failed (HTTP ${response.status})`);
@@ -1234,7 +1186,7 @@ function configPluginPython(dtoString) {
         formData.append("file", file);
         const response = await fetch(serviceBase + "/files/upload", {
             method: "POST",
-            headers: await buildAuthHeaders(),
+            headers: await LeTToPluginClient.authorization(pluginTokenPromise),
             credentials: "include",
             body: formData
         });
@@ -1272,7 +1224,7 @@ function configPluginPython(dtoString) {
         try {
             const response = await fetch(serviceBase + "/buildhash", {
                 method: "GET",
-                headers: await buildAuthHeaders(),
+                headers: await LeTToPluginClient.authorization(pluginTokenPromise),
                 credentials: "include"
             });
             if (!response.ok) throw new Error("Build hash request failed");
@@ -1395,7 +1347,7 @@ function configPluginPython(dtoString) {
                         method: "POST", headers: await buildHeaders(), credentials: "include",
                         body: JSON.stringify({ code, filename, questionConfigDto: { formatterConfig: state.formatterConfig || "" } })
                     });
-                    const data = await readExecutionResponse(response);
+                    const data = await LeTToPluginClient.readTeacherResponse(response);
                     if (typeof data.code !== "string") throw new Error("Formatter returned no code");
                     return data.code;
                 },
@@ -1599,7 +1551,7 @@ function configPluginPython(dtoString) {
                     credentials: "include",
                     body: JSON.stringify(payload)
                 });
-                const data = await readExecutionResponse(response);
+                const data = await LeTToPluginClient.readTeacherResponse(response);
                 const responseText = data && data.output ? data.output : JSON.stringify(data);
                 const limitExceeded = /Error while running code: Time limit exceeded/.test(responseText);
                 outputEl.textContent = showTiming ? `${responseText}\n\n${timingText(limitExceeded)}` : responseText;
@@ -1756,46 +1708,10 @@ function configPluginPython(dtoString) {
             .replace(/>/g, "&gt;");
     }
 
-    async function readExecutionResponse(response) {
-        const text = await response.text();
-        let data;
-        try {
-            data = JSON.parse(text);
-        } catch (_) {
-            throw new Error(`HTTP ${response.status} from ${response.url}: expected JSON, received ${response.headers.get("content-type") || "an unknown content type"}. ${text.replace(/\s+/g, " ").slice(0, 160)}`);
-        }
-        if (!response.ok) {
-            throw new Error(`HTTP ${response.status} from ${response.url}: ${data.output || data.detail || data.error || JSON.stringify(data)}`);
-        }
-        return data;
-    }
 
-    async function requestExecutionToken() {
-        try {
-            const response = await fetch(serviceBase + "/exectoken", {
-                method: "POST",
-                credentials: "include",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ secret: PYTHON_CONFIG_TEACHER_SECRET })
-            });
-            if (!response.ok) throw new Error("Execution token request failed");
-            const body = await response.json();
-            return body && body.token ? String(body.token) : "";
-        } catch (e) {
-            return "";
-        }
-    }
 
-    async function buildAuthHeaders() {
-        const headers = {};
-        const token = await pluginTokenPromise;
-        if (token) {
-            headers["Authorization"] = "Bearer " + token;
-        }
-        return headers;
-    }
 
     async function buildHeaders() {
-        return { "Content-Type": "application/json", ...(await buildAuthHeaders()) };
+        return { "Content-Type": "application/json", ...(await LeTToPluginClient.authorization(pluginTokenPromise)) };
     }
 }

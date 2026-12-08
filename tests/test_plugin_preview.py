@@ -12,6 +12,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from core.static_resources import resource_path
 from app.main import app
 from app.static_resources import install_static_resources
 
@@ -35,7 +36,7 @@ class TestPluginPreview(unittest.TestCase):
         self.client = TestClient(app)
 
     def test_image_preview_is_static_and_specific_to_each_language(self):
-        resources = Path(__file__).resolve().parents[1] / 'resources'
+        resources = Path(__file__).resolve().parents[1] / 'plugins/programming/resources'
         images = []
         with patch.dict(os.environ, {'RESOURCE_DIR': str(resources)}):
             for plugin in ('Python', 'Cpp', 'SQL'):
@@ -107,7 +108,7 @@ class TestPluginPreview(unittest.TestCase):
         self.assertEqual(response.text, '')
 
     def test_preview_assets_are_public_without_development_ui(self):
-        resources = Path(__file__).resolve().parents[1] / 'resources'
+        resources = Path(__file__).resolve().parents[1] / 'plugins/programming/resources'
         with patch.dict(os.environ, {'RESOURCE_DIR': str(resources), 'PLUGIN_DEV_UI': 'false'}):
             static_app = FastAPI()
             for plugin in ('Python', 'Cpp', 'SQL'):
@@ -119,6 +120,6 @@ class TestPluginPreview(unittest.TestCase):
                 for script in ('plugintools.js', 'editor-theme.js'):
                     response = client.get(f'{prefix}/static/shared/{script}?filename=../secret')
                     self.assertEqual(response.status_code, 200)
-                    self.assertEqual(response.content, (resources / 'plugins' / script).read_bytes())
+                    self.assertEqual(response.content, resource_path(resources, f"plugins/{script}").read_bytes())
                 self.assertEqual(client.get(f'{prefix}/static/{plugin}Script.js').status_code, 200)
                 self.assertEqual(client.get(f'{prefix}/static/ace/1.44.0/ace.js').status_code, 200)

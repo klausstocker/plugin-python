@@ -33,7 +33,7 @@ async function configPluginSQL(dtoString) {
         }
         if (!container.isConnected || container._sqlConfigOwner !== owner) return;
     }
-    const field = document.querySelector('.configform_config');
+    const field = LeTToPluginClient.configField();
     const jsonData = SQLPluginUI.decode(dto);
     let config = {...jsonData};
     try { config = {...config, ...JSON.parse(field?.value || '{}')}; } catch (_) {}

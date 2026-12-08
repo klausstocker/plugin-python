@@ -378,3 +378,142 @@ function lettoOnUmgebung(callback) {
     window.addEventListener('letto-umgebung', f);
     return () => window.removeEventListener('letto-umgebung', f);
 }
+
+
+// Shared client functions for the LeTTo programming editors.
+var LeTToPluginClient = (() => {
+    function decodeJsonData(dto) {
+        if (!dto?.jsonData) return {};
+        try {
+            return JSON.parse(new TextDecoder("utf-8").decode(Uint8Array.from(atob(dto.jsonData), c => c.charCodeAt(0))));
+        } catch (_) {
+            try { return JSON.parse(dto.jsonData); } catch (_) { return {}; }
+        }
+    }
+
+    function serviceBase(fallback, ...candidates) {
+        return (candidates.find(Boolean) || fallback).replace(/\/$/, "");
+    }
+
+    function namedDatasetVariables(value, requireName = false) {
+        return Array.isArray(value)
+            ? value.filter(item => item && typeof item.name === "string" && (!requireName || item.name))
+            : [];
+    }
+
+    function parseJsonValue(value) {
+        if (typeof value !== "string") return value;
+        try { return JSON.parse(value); } catch (_) { return null; }
+    }
+
+    function datasetValue(result, text, normalizeNumber) {
+        if (Object.prototype.hasOwnProperty.call(result, "d")) {
+            return normalizeNumber(result.d);
+        }
+        const match = text.match(/^\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)/);
+        return match ? normalizeNumber(match[1]) : text;
+    }
+
+    function datasetTextUnit(text) {
+        if (/^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?\s*$/.test(text)) return null;
+        const quoted = text.match(/'([^']+)'/);
+        if (quoted) return quoted[1];
+        const suffix = text.match(/^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?\s*([^\s]+)\s*$/);
+        return suffix ? suffix[1] : null;
+    }
+
+    function datasetUnitFromZe(unit) {
+        // Numeric-only metadata is not a physical unit.
+        return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(unit) ? "" : unit;
+    }
+
+    function configField() {
+        return document.querySelector(".configform_config");
+    }
+
+    async function requestToken(service, teacherSecret) {
+        try {
+            const options = teacherSecret === undefined
+                ? {method: "GET", credentials: "include"}
+                : {method: "POST", credentials: "include", headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify({secret: teacherSecret})};
+            const response = await fetch(service + "/exectoken", options);
+            if (!response.ok) return "";
+            const body = await response.json();
+            return body && body.token ? String(body.token) : "";
+        } catch (_) {
+            return "";
+        }
+    }
+
+    async function authorization(tokenPromise) {
+        const token = await tokenPromise;
+        return token ? {Authorization: "Bearer " + token} : {};
+    }
+
+    function bindAnswer(type, container, tagName, defaultCode, active) {
+        let field = null;
+        for (let scope = container; scope; scope = scope.parentElement) {
+            const matches = scope.getElementsByClassName(tagName + "_inp");
+            if (matches.length === 1) { field = matches[0]; break; }
+            if (matches.length > 1) break; // Never pick another question's first field.
+        }
+        const key = JSON.stringify([type, tagName, defaultCode]);
+        const previous = field?._pluginCodeAnswer;
+        // A changed server value is authoritative, including on a reused field.
+        const stale = previous && previous.key !== key && field.value === previous.value;
+        const initial = !field || stale ? defaultCode
+            : field.value || (previous?.key === key ? "" : defaultCode);
+        const owner = {key, value: initial};
+        if (active && field) {
+            field._pluginCodeAnswer = owner;
+            field.value = initial;
+        }
+        return {
+            initial,
+            set(value) {
+                if (active && field && container.isConnected && field.isConnected
+                        && field._pluginCodeAnswer === owner) {
+                    field.value = value;
+                    owner.value = value;
+                }
+            }
+        };
+    }
+
+    async function readExecutionResponse(response) {
+        const text = await response.text();
+        let data;
+        try {
+            data = JSON.parse(text);
+        } catch (_) {
+            throw new Error("Die Ausführung ist derzeit nicht möglich. Bitte später erneut versuchen.");
+        }
+        if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Die Ausführung ist derzeit nicht möglich. Bitte später erneut versuchen.");
+        if (!response.ok) {
+            const error = new Error(typeof data.output === "string" ? data.output : "Die Ausführung ist derzeit nicht möglich. Bitte später erneut versuchen.");
+            error.publicMessage = error.message;
+            throw error;
+        }
+        return data;
+    }
+
+
+    async function readTeacherResponse(response) {
+        const text = await response.text();
+        let data;
+        try {
+            data = JSON.parse(text);
+        } catch (_) {
+            throw new Error(`HTTP ${response.status} from ${response.url}: expected JSON, received ${response.headers.get("content-type") || "an unknown content type"}. ${text.replace(/\s+/g, " ").slice(0, 160)}`);
+        }
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status} from ${response.url}: ${data.output || data.detail || data.error || JSON.stringify(data)}`);
+        }
+        return data;
+    }
+
+    return {decodeJsonData, serviceBase, namedDatasetVariables, parseJsonValue, datasetValue,
+        datasetTextUnit, datasetUnitFromZe, configField, bindAnswer, requestToken, authorization,
+        readExecutionResponse, readTeacherResponse};
+})();

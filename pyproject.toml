@@ -20,23 +20,23 @@ dependencies = [
 Repository = "https://github.com/klausstocker/plugin-python"
 
 [tool.hatch.build.targets.wheel]
-packages = ["shared"]
+packages = ["plugins/programming/shared"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "examples/Python" = "shared/_data/examples/Python"
 "examples/CPP" = "shared/_data/examples/CPP"
 "examples/SQL" = "shared/_data/examples/SQL"
-"resources/plugins/Cpp/helpers.h" = "shared/_data/helpers.h"
-"resources/plugins/Cpp/helpers.c" = "shared/_data/helpers.c"
+"plugins/programming/resources/plugins/Cpp/helpers.h" = "shared/_data/helpers.h"
+"plugins/programming/resources/plugins/Cpp/helpers.c" = "shared/_data/helpers.c"
 
 [tool.hatch.build.targets.sdist]
 include = [
     "/pyproject.toml",
     "/README.md",
-    "/shared",
+    "/plugins/programming/shared",
     "/examples/Python",
     "/examples/CPP",
     "/examples/SQL",
-    "/resources/plugins/Cpp/helpers.h",
-    "/resources/plugins/Cpp/helpers.c",
+    "/plugins/programming/resources/plugins/Cpp/helpers.h",
+    "/plugins/programming/resources/plugins/Cpp/helpers.c",
 ]

@@ -9,13 +9,14 @@ from unittest.mock import patch
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from core.static_resources import resource_path
 from app.dev_ui import install_dev_ui
 from app.static_resources import install_static_resources
 
 
 class TestDevUi(unittest.TestCase):
     def test_shared_help_is_served_for_both_plugins_and_custom_paths(self):
-        resources = Path(__file__).resolve().parents[1] / "resources"
+        resources = Path(__file__).resolve().parents[1] / "plugins/programming/resources"
         with patch.dict(os.environ, {"RESOURCE_DIR": str(resources)}):
             app = FastAPI()
             install_static_resources(app, "/custom-python")
@@ -31,7 +32,7 @@ class TestDevUi(unittest.TestCase):
                 self.assertEqual(client.get(f"{prefix}/static/help/%2e%2e/plugins/Python/PythonScript.js").status_code, 404)
 
     def test_bundled_ace_is_served_for_both_plugins_and_custom_paths(self):
-        resources = Path(__file__).resolve().parents[1] / "resources"
+        resources = Path(__file__).resolve().parents[1] / "plugins/programming/resources"
         with patch.dict(os.environ, {"RESOURCE_DIR": str(resources)}):
             app = FastAPI()
             install_static_resources(app, "/custom-python")
@@ -61,7 +62,7 @@ class TestDevUi(unittest.TestCase):
         from shared.question_examples import QuestionConfigDtoExamples
         from shared.sql_examples import sql_example
 
-        resources = Path(__file__).resolve().parents[1] / "resources"
+        resources = Path(__file__).resolve().parents[1] / "plugins/programming/resources"
         cases = (
             ("Python", QuestionConfigDtoExamples()[0].model_dump()),
             ("Cpp", cpp_examples("c")[0]),
@@ -85,13 +86,13 @@ class TestDevUi(unittest.TestCase):
                 for name in ("plugintools.js", "editor-theme.js"):
                     helper = f"{prefix}/dev/resources/plugins/{name}"
                     self.assertLess(response.text.index(f'src="{helper}"'), response.text.index(f'src="{script}"'))
-                    self.assertEqual(client.get(helper).content, (resources / "plugins" / name).read_bytes())
+                    self.assertEqual(client.get(helper).content, resource_path(resources, f"plugins/{name}").read_bytes())
                 config = client.get(f"{prefix}/dev/config").text
                 self.assertLess(config.index('plugins/plugintools.js'), config.index('plugins/editor-theme.js'))
                 self.assertLess(config.index('plugins/editor-theme.js'), config.index(f'plugins/{plugin}/{plugin}ConfigScript.js'))
                 self.assertLess(config.index('plugins/config-theme.js'), config.index(f'plugins/{plugin}/{plugin}ConfigScript.js'))
                 for url in (f"{prefix}/dev/resources/plugins/config-theme.js", f"{prefix}/static/shared/config-theme.js"):
-                    self.assertEqual(client.get(url).content, (resources / "plugins/config-theme.js").read_bytes())
+                    self.assertEqual(client.get(url).content, resource_path(resources, "plugins/config-theme.js").read_bytes())
                 match = re.search(rf'initPlugin{plugin}\(JSON.stringify\((.*)\), true\);', response.text)
                 self.assertIsNotNone(match)
                 dto = json.loads(match.group(1))
@@ -103,7 +104,7 @@ class TestDevUi(unittest.TestCase):
     def test_student_preview_escapes_example_code_in_inline_script(self):
         from shared.question_config import QuestionConfigDto
 
-        resources = Path(__file__).resolve().parents[1] / "resources"
+        resources = Path(__file__).resolve().parents[1] / "plugins/programming/resources"
         source = '</script><script>alert("example")</script>\n# Grüße'
         with patch.dict(os.environ, {"RESOURCE_DIR": str(resources), "PLUGIN_DEV_UI": "true"}), \
                 patch("shared.question_examples.QuestionConfigDtoExamples",
@@ -123,7 +124,7 @@ class TestDevUi(unittest.TestCase):
             (resources / "test.js").write_text("// test resource", encoding="utf-8")
             plugin_resources = resources / "plugins/Python"
             plugin_resources.mkdir(parents=True)
-            project_resources = Path(__file__).resolve().parents[1] / "resources/plugins/Python"
+            project_resources = Path(__file__).resolve().parents[1] / "plugins/programming/resources/plugins/Python"
             for name in ("python-logo.png", "unittest-logo.png"):
                 (plugin_resources / name).write_bytes((project_resources / name).read_bytes())
             (root / "secret.txt").write_text("outside resources", encoding="utf-8")
