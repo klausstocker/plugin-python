@@ -965,21 +965,23 @@ function configPluginCpp(dtoString) {
                     if (action === "download") {
                         if (!name || state.files[name] == null) return;
                         const info = getFileInfo(name);
+                        let blob;
                         if (info.storedName) {
-                            const a = document.createElement("a");
-                            const token = await pluginTokenPromise;
-                            const tokenQuery = token ? `&token=${encodeURIComponent(token)}` : "";
-                            a.href = `${serviceBase}/files/download/${encodeURIComponent(info.storedName)}?name=${encodeURIComponent(name)}${tokenQuery}`;
-                            a.download = name;
-                            a.click();
+                            const response = await fetch(`${serviceBase}/files/download/${encodeURIComponent(info.storedName)}`, {
+                                headers: await buildAuthHeaders(),
+                                credentials: "include"
+                            });
+                            if (!response.ok) throw new Error(`File download failed (HTTP ${response.status})`);
+                            blob = await response.blob();
                         } else {
-                            const blob = new Blob([info.content || ""], { type: "text/plain" });
-                            const a = document.createElement("a");
-                            a.href = URL.createObjectURL(blob);
-                            a.download = name;
-                            a.click();
-                            URL.revokeObjectURL(a.href);
+                            blob = new Blob([info.content || ""], { type: "text/plain" });
                         }
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement("a");
+                        a.href = url;
+                        a.download = name;
+                        a.click();
+                        setTimeout(() => URL.revokeObjectURL(url), 0);
                         return;
                     }
 

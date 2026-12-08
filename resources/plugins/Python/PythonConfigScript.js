@@ -1188,20 +1188,26 @@ function configPluginPython(dtoString) {
                 if (action === "download") {
                     if (!name || state.files[name] == null) return;
                     const info = getFileInfo(name);
-                    if (info.storedName) {
+                    try {
+                        let blob;
+                        if (info.storedName) {
+                            const response = await fetch(`${serviceBase}/files/download/${encodeURIComponent(info.storedName)}`, {
+                                headers: await buildAuthHeaders(),
+                                credentials: "include"
+                            });
+                            if (!response.ok) throw new Error(`File download failed (HTTP ${response.status})`);
+                            blob = await response.blob();
+                        } else {
+                            blob = new Blob([info.content || ""], { type: "text/plain" });
+                        }
+                        const url = URL.createObjectURL(blob);
                         const a = document.createElement("a");
-                        const token = await pluginTokenPromise;
-                        const tokenQuery = token ? `&token=${encodeURIComponent(token)}` : "";
-                        a.href = `${serviceBase}/files/download/${encodeURIComponent(info.storedName)}?name=${encodeURIComponent(name)}${tokenQuery}`;
+                        a.href = url;
                         a.download = name;
                         a.click();
-                    } else {
-                        const blob = new Blob([info.content || ""], { type: "text/plain" });
-                        const a = document.createElement("a");
-                        a.href = URL.createObjectURL(blob);
-                        a.download = name;
-                        a.click();
-                        URL.revokeObjectURL(a.href);
+                        setTimeout(() => URL.revokeObjectURL(url), 0);
+                    } catch (error) {
+                        document.getElementById(ids.outputId).textContent = "Error: " + error.message;
                     }
                     return;
                 }

@@ -787,8 +787,8 @@ Externe Open-API (wie Java `@RequestMapping("/pluginpython/api/open")`):
 - Übergabe des Tokens:
   - Bevorzugt: `Authorization: Bearer <token>`
   - Alternativ: Header `X-Plugin-Token: <token>`
-  - Alternativ: Query-Parameter `?token=<token>`
-- Die JavaScript-Clients senden den geladenen Token automatisch als Bearer-Token.
+- Die Endpunkte akzeptieren Tokens ausschließlich in HTTP-Headern. Externe Aufrufer, die bisher einen Query-Parameter verwendet haben, müssen auf einen der beiden Header umstellen.
+- Die JavaScript-Clients senden den geladenen Token auch bei Datei-Downloads automatisch als Bearer-Token.
 
 ## Schülerfeedback und Lehrerdetails
 
