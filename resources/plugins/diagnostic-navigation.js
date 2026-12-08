@@ -4,7 +4,7 @@ function sourceRange(source, location) {
         const index = (location.line - 1) * 2;
         if (index >= lines.length) return null;
         const start = lines.slice(0, index).join('').length;
-        return {start, end: start + lines[index].length, label: `Zu Zeile ${location.line}`};
+        return {start, end: start + lines[index].length, label: `Go to line ${location.line}`};
     }
 
     // SQLite's statement bounds count Unicode code points. The DOM and Ace use UTF-16.
@@ -16,7 +16,7 @@ function sourceRange(source, location) {
     const before = characters.slice(0, location.start).join('');
     const statement = characters.slice(location.start, location.end).join('');
     const line = before.split(/\r\n|\r|\n/).length;
-    return {start: before.length, end: before.length + statement.length, label: `Zur SQL-Anweisung in Zeile ${line}`};
+    return {start: before.length, end: before.length + statement.length, label: `Go to SQL statement on line ${line}`};
 }
 
 function editorPosition(source, offset) {
@@ -36,7 +36,7 @@ export function appendDiagnosticLocation(output, location, source, getTarget) {
         const current = editor ? editor.getValue() : textarea?.value;
         if (current !== source) {
             button.disabled = true;
-            button.textContent = 'Code geändert. Bitte erneut ausführen.';
+            button.textContent = 'Code changed. Please run again.';
             return;
         }
         const start = editorPosition(source, range.start);
