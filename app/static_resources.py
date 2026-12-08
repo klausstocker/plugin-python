@@ -20,7 +20,7 @@ def install_static_resources(app: FastAPI, service_path: str, plugin: str = 'Pyt
 
     for index, prefix in enumerate(dict.fromkeys(prefixes)):
         # Register before the plugin-specific /static mount.
-        for filename in ("plugintools.js", "editor-theme.js", "config-theme.js"):
+        for filename in ("plugintools.js", "editor-theme.js", "config-theme.js", "diagnostic-navigation.js"):
             app.add_api_route(f"{prefix}/static/shared/{filename}", shared_script(filename),
                               methods=["GET"], include_in_schema=False)
         app.mount(

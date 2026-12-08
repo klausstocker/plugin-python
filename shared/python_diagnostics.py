@@ -39,5 +39,10 @@ def diagnostic(exc_info):
         public += ''.join(traceback.format_exception_only(kind, error))
     else:
         public = full
-    return {'origin': origin, 'message': public}, full
+    item = {'origin': origin, 'message': public}
+    if origin == 'student':
+        line = error.lineno if isinstance(error, SyntaxError) else frames[-1].lineno
+        if line and line > 0:
+            item['location'] = {'line': line}
+    return item, full
 

@@ -69,7 +69,7 @@ def token_from_request(request):
     auth = request.headers.get('authorization', '')
     if auth.lower().startswith('bearer '):
         return auth[7:].strip()
-    return (request.headers.get('x-plugin-token') or request.query_params.get('token') or '').strip()
+    return request.headers.get('x-plugin-token', '').strip()
 
 
 def is_teacher(request):

@@ -280,6 +280,55 @@ class TestFeedbackEndpoints(unittest.TestCase):
         token = self.client.post('/pluginpython/exectoken', json={'secret': self.secret}).json()['token']
         self.teacher_headers = {'Authorization': 'Bearer ' + token}
 
+    @patch.object(JobeWrapper, 'run_test', local_jobe_run)
+    def test_python_run_returns_student_location_with_original_error(self):
+        for code, line, original in (
+                ('# setup\ndef broken(: pass', 2, 'SyntaxError: invalid syntax'),
+                ('def broken():\n    return 1 / 0\nbroken()', 2, 'ZeroDivisionError: division by zero')):
+            with self.subTest(code=code):
+                response = self.client.post('/pluginpython/run', headers=self.headers, json={'code': code})
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertEqual(response.json()['location'], {'line': line})
+                self.assertIn(original, response.json()['output'])
+
+    @patch.object(JobeWrapper, 'run_test', local_jobe_run)
+    def test_sql_run_returns_only_the_failing_student_statement(self):
+        prefix = "SELECT '😀;';\n  "
+        statement = 'SELECT missing;'
+        response = self.client.post('/pluginsql/run', headers=self.headers,
+                                    json={'code': prefix + statement + '\nSELECT 3;'})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()['output'], 'OperationalError: no such column: missing')
+        self.assertEqual(response.json()['location'], {'start': len(prefix), 'end': len(prefix + statement)})
+
+        response = self.client.post('/pluginsql/run', headers=self.headers,
+                                    json={'code': 'SELECT 1;', 'questionConfigDto': {'preparation': 'invalid;'}})
+        self.assertEqual(response.json()['output'], QUESTION_ERROR)
+        self.assertNotIn('location', response.json())
+
+    def test_cpp_run_and_compile_keep_original_diagnostics_with_safe_locations(self):
+        compiler_output = '/sandbox/answer.cpp:2:4: error: missing_symbol'
+        located_linker_output = "/sandbox/answer.cpp:2: undefined reference to `missing_symbol'\ncollect2: error: ld returned 1 exit status"
+        linker_output = "answer.o: undefined reference to `missing_symbol'"
+        for operation, diagnostic, location in (
+                ('run', compiler_output, {'line': 2}), ('compile', compiler_output, {'line': 2}),
+                ('run', located_linker_output, {'line': 2}),
+                ('run', linker_output, None)):
+            with self.subTest(operation=operation, diagnostic=diagnostic), patch.object(
+                    JobeWrapper, 'run_test', return_value=RunResult({'outcome': 11, 'cmpinfo': diagnostic})):
+                response = self.client.post('/plugincpp/' + operation, headers=self.headers,
+                                            json={'code': '\nint main() {}'})
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertEqual(response.json().get('location'), location)
+                if location:
+                    self.assertIn(diagnostic, response.json()['output'])
+                else:
+                    self.assertEqual(response.json()['output'], QUESTION_ERROR)
+                    teacher = self.client.post('/plugincpp/' + operation, headers=self.teacher_headers,
+                                               json={'code': 'int main() {}'})
+                    self.assertIn(linker_output, teacher.json()['output'])
+                    self.assertNotIn('location', teacher.json())
+
     def test_teacher_bearer_is_required_even_with_student_token_or_legacy_header(self):
         private = CheckResult({'errors': ['Jobe dataset UnitTests private details']})
         targets = (('/pluginpython/check', 'app.code_execution_endpoints.checkCode'),

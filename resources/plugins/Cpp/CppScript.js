@@ -604,6 +604,16 @@ Server build: unavailable`;
                 });
                 const data = await readExecutionResponse(res);
                 targetEl.textContent = typeof data.output === "string" ? data.output : "Die Ausführung ist derzeit nicht möglich. Bitte später erneut versuchen.";
+                if (data.location) {
+                    const message = targetEl.firstChild;
+                    import(`${plugin.serviceBase}/static/shared/diagnostic-navigation.js`)
+                        .then(({ appendDiagnosticLocation }) => {
+                            if (targetEl.isConnected && targetEl.firstChild === message) {
+                                appendDiagnosticLocation(targetEl, data.location, payload.code,
+                                    () => ({ editor: aceEditor, textarea: editorContainer.querySelector("textarea") }));
+                            }
+                        }).catch(() => {}); // The original diagnostic remains visible.
+                }
             } catch (error) {
                 targetEl.textContent = error.publicMessage || "Die Ausführung ist derzeit nicht möglich. Bitte später erneut versuchen.";
             } finally {

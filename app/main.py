@@ -19,7 +19,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 from typing import Any, Dict, List, Optional
 from fastapi import FastAPI, APIRouter, Body, UploadFile, File, Request
-from app.code_execution_endpoints import _file_specs_from_config, get_exec_token, router as code_execution_router
+from app.code_execution_endpoints import _file_specs_from_config, router as code_execution_router
 from app.dev_ui import install_dev_ui
 from app.plugin_preview import editor_preview
 from app.static_resources import install_static_resources
@@ -208,7 +208,6 @@ def configureLogging() -> Logger:
 
 
 logger = configureLogging()
-logger.info("Created plugin execution token: %s", get_exec_token())
 
 
 def log_external_uri_configuration() -> None:

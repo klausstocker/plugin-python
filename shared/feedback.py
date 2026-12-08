@@ -31,17 +31,46 @@ except BaseException:
 '''
 
 
-def python_run_output(result, teacher=False):
+def run_diagnostic(result, marker):
     import json
-    if not teacher and '__python_diagnostic__' in (result.stdout or ''):
+    if marker in (result.stdout or ''):
         try:
-            item = json.loads(result.stdout.rsplit('__python_diagnostic__', 1)[1])
-            return item['message'] if item['origin'] == 'student' else QUESTION_ERROR
-        except (ValueError, KeyError, TypeError):
-            return SYSTEM_ERROR
+            item = json.loads(result.stdout.rsplit(marker, 1)[1])
+            if isinstance(item, dict) and isinstance(item.get('message'), str):
+                return item
+        except ValueError:
+            pass
+        return {'origin': 'system', 'message': SYSTEM_ERROR}
+    return None
+
+
+def student_diagnostic_feedback(item):
+    response = {'output': item['message']}
+    location = item.get('location')
+    if isinstance(location, dict):
+        line = location.get('line')
+        start, end = location.get('start'), location.get('end')
+        if type(line) is int and line > 0:
+            response['location'] = {'line': line}
+        elif type(start) is int and type(end) is int and 0 <= start < end:
+            response['location'] = {'start': start, 'end': end}
+    return response
+
+
+def python_run_feedback(result, teacher=False):
+    if not teacher:
+        item = run_diagnostic(result, '__python_diagnostic__')
+        if item is not None:
+            if item.get('origin') == 'student':
+                return student_diagnostic_feedback(item)
+            return {'output': QUESTION_ERROR if item.get('origin') == 'teacher' else SYSTEM_ERROR}
     if not teacher and not result.success() and result.outcome()[0] in (11, 12):
-        return SYSTEM_ERROR
-    return run_output(result, teacher)
+        return {'output': SYSTEM_ERROR}
+    return {'output': run_output(result, teacher)}
+
+
+def python_run_output(result, teacher=False):
+    return python_run_feedback(result, teacher)['output']
 
 
 def failed_check(message, origin='system', student_message=None):
@@ -70,3 +99,9 @@ def compiler_origin(output):
     locations = re.findall(r'(?m)^([^\n:]+):\d+(?::\d+)?:', output or '')
     names = {PurePosixPath(location.strip()).name for location in locations}
     return 'student' if names and names <= {'answer.c', 'answer.cpp'} else 'teacher'
+
+
+def compiler_location(output):
+    import re
+    location = re.search(r'(?m)^(?:[^\n:]*/)?answer\.(?:c|cpp):([1-9]\d*)(?::\d+)?:', output or '')
+    return {'location': {'line': int(location[1])}} if location else {}

@@ -459,10 +459,20 @@ function initPluginSQL(dtoString, active) {
         button.addEventListener('click', async () => {
             button.disabled = true;
             const output = root.querySelector('pre');
+            const code = editor.get();
             output.textContent = 'Running SQL…';
             try {
-                const data = await request('/run', {code:editor.get(), questionConfigDto:config});
+                const data = await request('/run', {code, questionConfigDto:config});
                 output.textContent = typeof data.output === 'string' ? data.output : 'Die Ausführung ist derzeit nicht möglich. Bitte später erneut versuchen.';
+                if (data.location) {
+                    const message = output.firstChild;
+                    import(`${service}/static/shared/diagnostic-navigation.js`)
+                        .then(({appendDiagnosticLocation}) => {
+                            if (output.isConnected && output.firstChild === message) {
+                                appendDiagnosticLocation(output, data.location, code, () => editor.target('main.sql'));
+                            }
+                        }).catch(() => {}); // The original diagnostic remains visible.
+                }
             }
             catch (error) { output.textContent = error.message; }
             finally { button.disabled = false; }

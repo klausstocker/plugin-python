@@ -226,7 +226,7 @@ TEST_CASE("fmt in student and teacher code") {
                     if operation == 'compile':
                         self.assertTrue(result['success'], response.text)
                     elif operation == 'run':
-                        self.assertEqual(result['output'], 'Hello fmt: 3.50\n')
+                        self.assertEqual(result['output'], 'Hello fmt: 3.50')
                     else:
                         self.assertEqual(result['score'], 1.0, response.text)
 

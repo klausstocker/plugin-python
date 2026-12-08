@@ -26,6 +26,16 @@ class TestFormattingEndpoints(unittest.TestCase):
         for prefix in ('pluginpython', 'plugincpp', 'pluginsql'):
             self.assertEqual(self.client.post('/' + prefix + '/format', json={'code': ''}).status_code, 401)
 
+    @patch('app.formatting_endpoints.format_source', return_value='')
+    def test_execution_tokens_are_accepted_only_in_headers(self, formatter):
+        token = common.get_exec_token()
+        for prefix in ('pluginpython', 'plugincpp', 'pluginsql'):
+            with self.subTest(prefix=prefix):
+                url = f'/{prefix}/format'
+                body = {'code': ''}
+                self.assertEqual(self.client.post(url, params={'token': token}, json=body).status_code, 401)
+                self.assertEqual(self.client.post(url, headers={'X-Plugin-Token': token}, json=body).status_code, 200)
+
     @patch('app.formatting_endpoints.format_source', return_value='formatted\n')
     def test_request_uses_question_config_and_explicit_test_language(self, formatter):
         for prefix, config, filename, language in (
