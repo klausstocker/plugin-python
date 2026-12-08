@@ -11,6 +11,7 @@ from app.dataset_helper import DatasetVariable
 from shared.check_catch2 import parse_catch2_report
 from shared.check_result import CheckResult
 from shared.cpp_dataset import cpp_dataset_files
+from shared.feedback import QUESTION_ERROR
 from shared.jobe_wrapper import JobeWrapper, RunResult
 
 
@@ -104,13 +105,25 @@ class TestCppDataset(unittest.TestCase):
                     self.assertIn(b'DATASET_VARIABLE_COUNT = 2', files['dataset.h'])
 
     def test_out_of_range_numeric_data_is_reported_before_jobe(self):
+        teacher_secret = 'test-dataset-teacher-secret'
+        with patch('app.execution_feedback.configured_teacher_secrets', return_value=[teacher_secret]):
+            token_response = self.client.post('/plugincpp/exectoken', json={'secret': teacher_secret})
+        self.assertEqual(token_response.status_code, 200)
+        teacher_headers = {'Authorization': 'Bearer ' + token_response.json()['token']}
+
         for value in (1e100, -1e100):
             with self.subTest(value=value), patch.object(cpp, 'check_catch2') as check:
-                response = self.client.post('/plugincpp/check', headers=self.headers, json={
+                body = {
                     'code': 'answer', 'testcode': 'tests',
-                    'questionConfigDto': {'datasetVariables': [{'name': 'speed', 'value': value}]}})
-                self.assertEqual(response.status_code, 400, response.text)
-                self.assertIn('speed', response.json()['output'])
+                    'questionConfigDto': {'datasetVariables': [{'name': 'speed', 'value': value}]},
+                }
+                student = self.client.post('/plugincpp/check', headers=self.headers, json=body)
+                self.assertEqual(student.status_code, 400, student.text)
+                self.assertEqual(student.json()['output'], QUESTION_ERROR)
+
+                teacher = self.client.post('/plugincpp/check', headers=teacher_headers, json=body)
+                self.assertEqual(teacher.status_code, 400, teacher.text)
+                self.assertIn("Dataset variable 'speed' exceeds the float range", teacher.json()['output'])
                 check.assert_not_called()
 
     def test_headers_are_downloadable_from_help_with_service_prefixes(self):
