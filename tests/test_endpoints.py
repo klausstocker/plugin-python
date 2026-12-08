@@ -67,7 +67,7 @@ class TestEndpoints(unittest.TestCase):
     def test_detailed_help_is_served_separately_from_plugin_overview(self):
         from app.main import PluginPython
 
-        resources = Path(__file__).resolve().parents[1] / "resources"
+        resources = Path(__file__).resolve().parents[1] / "plugins/programming/resources"
         detailed = (resources / "help/Python.html").read_text(encoding="utf-8")
         overview = (resources / "plugins/Python/Python.html").read_text(encoding="utf-8")
         with patch.dict(os.environ, {"RESOURCE_DIR": str(resources)}):

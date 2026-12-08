@@ -191,7 +191,7 @@ class TestCompilerFlags(unittest.TestCase):
         with patch.object(JobeWrapper, 'run_test', return_value=RunResult({'outcome': 15, 'stdout': report})) as run:
             check_catch2('unused', 'code', 'tests', compiler_flags='-DNUMBER=42')
             self.assertEqual(run.call_args.kwargs['parameters'], {'compileargs': ['-DNUMBER=42']})
-        with patch.object(main, 'check_catch2', return_value=CheckResult({'count': 1})) as check:
+        with patch('plugins.programming.cpp_plugin.check_catch2', return_value=CheckResult({'count': 1})) as check:
             main.PluginCpp('', '').score('code', None, None, 1, config=json.dumps({'compilerFlags': '-DNUMBER=42'}))
             self.assertEqual(check.call_args.kwargs['compiler_flags'], '-DNUMBER=42')
 

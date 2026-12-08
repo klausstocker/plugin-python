@@ -31,3 +31,11 @@
 ## 6) Reverse proxy path
 - Nginx forwards `/pluginpython/*` to the plugin container, so browser calls to `/pluginpython/run` and `/pluginpython/lint` hit this service.
 
+
+
+## 7) Stateless grading
+
+LeTTo sends the student answer and the complete question configuration together
+to `/open/score`. The Programming plugin grades that request independently of
+the teacher dialog and its `configurationID`. The plugin supplies the grading
+configuration to Jobe for each evaluation.

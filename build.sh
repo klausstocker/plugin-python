@@ -41,7 +41,7 @@ if (( ${#tags[@]} )) && [[ "$no_push" == false ]]; then
 fi
 
 images=(klausstocker/python-cpp-plugin klausstocker/python-cpp-plugin-jobe)
-files=(Dockerfile jobe/Dockerfile)
+files=(plugins/programming/Dockerfile jobe/Dockerfile)
 case "$target" in
     plugin) images=("${images[0]}"); files=("${files[0]}") ;;
     jobe) images=("${images[1]}"); files=("${files[1]}") ;;

@@ -43,7 +43,7 @@ class TestConfigSecrets(unittest.TestCase):
 
     def test_shipped_scripts_can_request_teacher_tokens(self):
         from app.execution_feedback import configured_teacher_secrets, initialize_teacher_secrets
-        resources = Path(__file__).resolve().parents[1] / 'resources'
+        resources = Path(__file__).resolve().parents[1] / 'plugins/programming/resources'
         with tempfile.TemporaryDirectory() as directory:
             for plugin in ('Python', 'Cpp', 'SQL'):
                 relative = Path('plugins') / plugin / (plugin + 'ConfigScript.js')
@@ -66,7 +66,6 @@ class TestConfigSecrets(unittest.TestCase):
 
     def test_startup_rotates_before_exporting_and_serving_scripts_and_preserves_empty_secret(self):
         from app.execution_feedback import configured_teacher_secrets, accepts_teacher_secret
-        from app.static_resources import install_static_resources
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             for plugin in ('Python', 'Cpp', 'SQL'):
@@ -76,9 +75,9 @@ class TestConfigSecrets(unittest.TestCase):
                 path.write_text(f'const {plugin.upper()}_CONFIG_TEACHER_SECRET = "{value}";\n// Grüße\n', encoding='utf-8')
             with patch.dict(os.environ, {'RESOURCE_DIR': directory,
                                        'letto_pathPlugins': str(root / 'export'),
-                                       'letto_pathImages': str(root / 'images')}), patch.object(main, 'PLUGIN_REGISTER_ON_READY', False):
-                app = FastAPI(lifespan=main.lifespan)
-                install_static_resources(app, '/pluginpython')
+                                       'letto_pathImages': str(root / 'images'),
+                                       'PLUGIN_REGISTER_ON_READY': 'false'}):
+                app = main.create_programming_app()
                 with TestClient(app) as client:
                     first = configured_teacher_secrets()
                     self.assertEqual(len(first), 2)
@@ -370,9 +369,9 @@ class TestFeedbackEndpoints(unittest.TestCase):
     def test_all_score_dto_fields_are_public_and_teacher_errors_are_not_scored(self):
         private = CheckResult({'count': 2, 'errors': ['dataset UnitTests Jobe secret']})
         for typ, target, result in (
-                ('Python', 'app.main.scoreCode', (0, ScoreResult(private))),
-                ('Cpp', 'app.main.check_catch2', private),
-                ('SQL', 'app.main.check_sql', private)):
+                ('Python', 'plugins.programming.python_plugin.scoreCode', (0, ScoreResult(private))),
+                ('Cpp', 'plugins.programming.cpp_plugin.check_catch2', private),
+                ('SQL', 'plugins.programming.sql_plugin.check_sql', private)):
             with self.subTest(typ=typ), patch(target, return_value=result):
                 response = self.client.post('/open/score', json={'typ': typ, 'antwort': '', 'config': '{}', 'grade': 10})
                 self.assertEqual(response.status_code, 200, response.text)

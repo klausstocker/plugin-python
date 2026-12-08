@@ -19,3 +19,41 @@ jobs:
       - run: python -m pip install -r requirements.txt dist/*.whl
       - run: python -m pip check
       - run: python scripts/test_installed_package.py
+      - run: python -m unittest discover -s tests/core
+      - run: python -m unittest discover -s tests/programming
+        env:
+          RESOURCE_DIR: plugins/programming/resources
+          PLUGIN_REGISTER_ON_READY: 'false'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/*.js
+
+  images-amd64:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash build.sh --no-push
+        env:
+          DOCKER_DEFAULT_PLATFORM: linux/amd64
+      - name: Validate Compose and start both images
+        env:
+          PLUGIN_REGISTER_ON_READY: 'false'
+          PLUGIN_DEV_UI: 'true'
+          VOLUME_LOG: ${{ runner.temp }}/letto-logs
+          VOLUME_IMAGES: ${{ runner.temp }}/letto-images
+          VOLUME_PLUGINS: ${{ runner.temp }}/letto-plugins
+          SERVICE_USER_PASSWORD: ci-test
+          SERVER_NAME: localhost
+        run: |
+          docker network create nw-letto
+          docker compose -f yml/docker-service-pluginpythoncpp.yml config --quiet
+          docker compose -f yml/docker-service-pluginpythoncpp.yml up --pull never --no-build -d --wait --wait-timeout 180
+          curl --fail --silent http://127.0.0.1:8209/open/pluginlist | jq -e '. == ["Python","Cpp","SQL"]'
+          for prefix in pluginpython plugincpp pluginsql; do
+            curl --fail --silent --output /dev/null "http://127.0.0.1:8209/$prefix/static/shared/plugintools.js"
+            curl --fail --silent --output /dev/null "http://127.0.0.1:8209/$prefix/dev/student"
+          done
+      - name: Show container logs on failure
+        if: failure()
+        run: docker compose -f yml/docker-service-pluginpythoncpp.yml logs --tail 100

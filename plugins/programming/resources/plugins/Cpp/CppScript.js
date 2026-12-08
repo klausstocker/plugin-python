@@ -5,57 +5,13 @@ try {
 const CPP_SCRIPT_COMMIT_HASH = "c70dad38cc61";
 
 
-// Keep answer ownership on the field: LeTTo may reuse it between previews.
-function bindCppAnswer(container, tagName, defaultCode, active) {
-    let field = null;
-    for (let scope = container; scope; scope = scope.parentElement) {
-        const matches = scope.getElementsByClassName(tagName + "_inp");
-        if (matches.length === 1) { field = matches[0]; break; }
-        if (matches.length > 1) break; // Never pick another question's first field.
-    }
-    const key = JSON.stringify(["Cpp", tagName, defaultCode]);
-    const previous = field?._pluginCodeAnswer;
-    // A changed server value is authoritative, including on a reused field.
-    const stale = previous && previous.key !== key && field.value === previous.value;
-    const initial = !field || stale ? defaultCode
-        : field.value || (previous?.key === key ? "" : defaultCode);
-    const owner = {key, value: initial};
-    if (active && field) {
-        field._pluginCodeAnswer = owner;
-        field.value = initial;
-    }
-    return {
-        initial,
-        set(value) {
-            if (active && field && container.isConnected && field.isConnected
-                    && field._pluginCodeAnswer === owner) {
-                field.value = value;
-                owner.value = value;
-            }
-        }
-    };
-}
+
 function initPluginCpp(dtoString, active) {
     const dto = JSON.parse(dtoString || "{}");
     const dtoParams = (dto.params && typeof dto.params === "object")
         ? dto.params
         : (dto.pluginDto && dto.pluginDto.params && typeof dto.pluginDto.params === "object" ? dto.pluginDto.params : {});
-    let dtoData = {};
-    try {
-        if (dto.jsonData) {
-            try {
-                const decoded = new TextDecoder().decode(Uint8Array.from(atob(dto.jsonData), c => c.charCodeAt(0)));
-                dtoData = JSON.parse(decoded);
-            } catch (decodeError) {
-                dtoData = JSON.parse(dto.jsonData);
-            }
-        } else {
-            dtoData = {};
-        }
-    } catch (e) {
-        dtoData = {};
-    }
-
+    const dtoData = LeTToPluginClient.decodeJsonData(dto);
 
     const pluginContainer = document.getElementById(dto.tagName + "_div");
     // PrimeFaces can initialize a plugin after its question fragment was removed.
@@ -63,9 +19,9 @@ function initPluginCpp(dtoString, active) {
     const plugin = {
         name: dto.tagName,
         active: !!active,
-        serviceBase: ((dto.pluginDto && dto.pluginDto.serviceBase) || dto.serviceBase || dtoParams.serviceBase || "/plugincpp").replace(/\/$/, "")
+        serviceBase: LeTToPluginClient.serviceBase("/plugincpp", dto.pluginDto?.serviceBase, dto.serviceBase, dtoParams.serviceBase)
     };
-    const pluginTokenPromise = plugin.active ? requestExecutionToken() : Promise.resolve("");
+    const pluginTokenPromise = plugin.active ? LeTToPluginClient.requestToken(plugin.serviceBase) : Promise.resolve("");
 
     const rootClass = `codeRunner_${plugin.name}`;
     const mainEditorId = `editor_${plugin.name}`;
@@ -87,7 +43,7 @@ function initPluginCpp(dtoString, active) {
     let editorContainer = null;
 
     const defaultMain = dtoData.indication ?? "// Write your C/C++ code here\n";
-    const answer = bindCppAnswer(pluginContainer, dto.tagName, defaultMain, plugin.active);
+    const answer = LeTToPluginClient.bindAnswer("Cpp", pluginContainer, dto.tagName, defaultMain, plugin.active);
     const initialMain = answer.initial;
     const files = dtoData.files || {};
     const evalConfig = dtoData.evalConfig || {};
@@ -402,7 +358,7 @@ Server build: loading...">?</span>
                         method: "POST", headers: await buildHeaders(), credentials: "include",
                         body: JSON.stringify({ code, filename, questionConfigDto: { formatterConfig: dtoData.formatterConfig || "" } })
                     });
-                    const data = await readExecutionResponse(response);
+                    const data = await LeTToPluginClient.readExecutionResponse(response);
                     if (typeof data.code !== "string") throw new Error("Die Formatierung ist derzeit nicht möglich.");
                     return data.code;
                 },
@@ -471,7 +427,7 @@ Server build: loading...`;
         try {
             const response = await fetch(plugin.serviceBase + "/buildhash", {
                 method: "GET",
-                headers: await buildAuthHeaders(),
+                headers: await LeTToPluginClient.authorization(pluginTokenPromise),
                 credentials: "include"
             });
             if (!response.ok) throw new Error("Build hash request failed");
@@ -602,7 +558,7 @@ Server build: unavailable`;
                     credentials: "include",
                     body: JSON.stringify(payload)
                 });
-                const data = await readExecutionResponse(res);
+                const data = await LeTToPluginClient.readExecutionResponse(res);
                 targetEl.textContent = typeof data.output === "string" ? data.output : "Die Ausführung ist derzeit nicht möglich. Bitte später erneut versuchen.";
                 if (data.location) {
                     const message = targetEl.firstChild;
@@ -638,47 +594,10 @@ Server build: unavailable`;
             .replace(/>/g, "&gt;");
     }
 
-    async function readExecutionResponse(response) {
-        const text = await response.text();
-        let data;
-        try {
-            data = JSON.parse(text);
-        } catch (_) {
-            throw new Error("Die Ausführung ist derzeit nicht möglich. Bitte später erneut versuchen.");
-        }
-        if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Die Ausführung ist derzeit nicht möglich. Bitte später erneut versuchen.");
-        if (!response.ok) {
-            const error = new Error(typeof data.output === "string" ? data.output : "Die Ausführung ist derzeit nicht möglich. Bitte später erneut versuchen.");
-            error.publicMessage = error.message;
-            throw error;
-        }
-        return data;
-    }
 
-    async function requestExecutionToken() {
-        try {
-            const response = await fetch(plugin.serviceBase + "/exectoken", {
-                method: "GET",
-                credentials: "include"
-            });
-            if (!response.ok) throw new Error("Execution token request failed");
-            const body = await response.json();
-            return body && body.token ? String(body.token) : "";
-        } catch (e) {
-            return "";
-        }
-    }
 
-    async function buildAuthHeaders() {
-        const headers = {};
-        const token = await pluginTokenPromise;
-        if (token) {
-            headers["Authorization"] = "Bearer " + token;
-        }
-        return headers;
-    }
 
     async function buildHeaders() {
-        return { "Content-Type": "application/json", ...(await buildAuthHeaders()) };
+        return { "Content-Type": "application/json", ...(await LeTToPluginClient.authorization(pluginTokenPromise)) };
     }
 }

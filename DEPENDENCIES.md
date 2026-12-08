@@ -58,7 +58,7 @@ for this addition. Reinstall requirements or rebuild the plugin image to apply i
 Jobe Python 3.14.4 and GCC/G++ 15.2.0 were rechecked from the built image on
 2026-10-31; the dated native package snapshots below remain separate from apt pins.
 clang-format comes from its binary wheel, so local and container formatting use
-the same version. Ace is bundled under `resources/vendor/ace/1.44.0` and served
+the same version. Ace is bundled under `plugins/programming/resources/vendor/ace/1.44.0` and served
 locally at `<serviceBase>/static/ace/1.44.0/` by all four plugin scripts. The
 standalone dialog loads jQuery from the official jQuery CDN; in LeTTo, jQuery
 is supplied by the host application.
@@ -99,12 +99,12 @@ The rebuilt Jobe image was checked on 2026-10-31: `libfmt-dev`
 (15.2.0-16ubuntu1). These native packages follow Ubuntu updates rather than
 exact apt pins.
 
-The teacher-facing [environment help](resources/help/Environment.html) lists
+The teacher-facing [environment help](plugins/programming/resources/help/Environment.html) lists
 the verified Jobe interpreter, compiler, installed Python libraries and plugin
 tools, with documentation links. It is available from both detailed help pages
 at `<serviceBase>/static/help/Environment.html`. When upgrading or rebuilding,
 verify the deployed versions and update that page and the version summaries in
-`resources/help/Python.html` and `resources/help/Cpp.html`. Native versions above
+`plugins/programming/resources/help/Python.html` and `plugins/programming/resources/help/Cpp.html`. Native versions above
 are dated verification snapshots as noted above; they are not apt pins.
 
 Stay on the Python 3.14 minor series and deliberately adopt its newest bugfix
@@ -142,7 +142,7 @@ and Jobe. Check the development dialogs after browser-library upgrades.
 
 ## LeTTo browser helpers (2026-11-16)
 
-`resources/plugins/plugintools.js` is the supplied LeTTo helper file, included
+`core/resources/plugins/plugintools.js` is the supplied LeTTo helper file, included
 unchanged. It has no declared upstream version. Snapshot SHA-256:
 `08d2f0884da11b5059f183e9c2bc041519434d7c254149a71d12ddea3ee1fab9`.
 The exact upstream commit and license metadata were not supplied and remain
@@ -163,3 +163,9 @@ registration. Keep the shared theme integration separate from the upstream file.
 Update the help and version documentation when changing this bundled tool.
 Jobe Python 3.14.4 (3.14.4-1ubuntu0.2) and GCC/G++ 15.2.0
 (15.2.0-16ubuntu1) were rechecked in the running container on 2026-11-16.
+
+
+The Programming image uses `plugins/programming/Dockerfile` with the repository
+root as the build context. It copies in the LeTTo service code from `core/` and
+the application and resources from `plugins/programming/`. The dependency pins,
+Jobe Dockerfile, and installed `shared` package name remain the same.

@@ -7,7 +7,7 @@ def data_path(relative: str) -> Path:
     bundled = package / '_data' / relative
     if bundled.exists():
         return bundled
-    root = package.parent
+    root = package.parents[2]
     if relative in {'helpers.h', 'helpers.c'}:
-        return root / 'resources' / 'plugins' / 'Cpp' / relative
+        return package.parent / 'resources' / 'plugins' / 'Cpp' / relative
     return root / relative
