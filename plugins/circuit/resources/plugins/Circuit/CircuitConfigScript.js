@@ -22,6 +22,22 @@ function configPluginCircuit(dtoString) {
 
     const section = root(container);
     window.PluginConfigTheme?.apply(section);
+    const help = node("details", {className: "circuit-config-help"});
+    const tips = node("ul");
+    for (const tip of [
+        "Wählen Sie die erlaubten Bauteile aus. Die Startschaltung ist die Vorlage für die Lernenden. Zeichnen Sie die richtige Schaltung unter „Musterlösung“.",
+        "Wählen Sie ein Bauteil und klicken Sie ins Raster. Klicken Sie zum Verdrahten auf zwei Anschlüsse. Beim Verdrahten setzen Klicks ins Raster Knickpunkte und Klicks auf eine Leitung Abzweigungen.",
+        "Die Gewichte bestimmen den Anteil an den Gesamtpunkten. Für Bauteilwerte gilt der größere Wert aus absoluter Toleranz (SI) und relativer Toleranz (% des Musterwerts).",
+    ]) {
+        tips.append(node("li", {textContent: tip}));
+    }
+    help.append(node("summary", {textContent: "Hilfe zum Konfigurationsdialog"}), tips, node("a", {
+        href: service + "/help",
+        target: "_blank",
+        rel: "noopener noreferrer",
+        textContent: "Ausführliche Circuit-Hilfe",
+    }));
+
     const palette = node("fieldset");
     palette.append(node("legend", {textContent: "Erlaubte Bauteile"}));
     const choices = node("div", {className: "circuit-fields"});
@@ -67,7 +83,7 @@ function configPluginCircuit(dtoString) {
         solution: button("Musterlösung", () => showEditor("solution")),
     };
     tabs.append(...Object.values(switchers));
-    section.append(palette, rules, status, tabs, panel);
+    section.append(help, palette, rules, status, tabs, panel);
 
     const editors = {};
     for (const [key, diagram] of Object.entries(diagrams)) {

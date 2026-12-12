@@ -91,6 +91,9 @@ var LeTToCircuit = (() => {
             .letto-circuit .circuit-paper { line-height: 0; }
             .letto-circuit .circuit-paper svg { display: block; }
             .letto-circuit .circuit-status { margin: 4px 8px; min-height: 1.45em; }
+            .letto-circuit .circuit-config-help { padding: 8px; background: var(--circuit-toolbar); }
+            .letto-circuit .circuit-config-help summary { cursor: pointer; }
+            .letto-circuit .circuit-config-help a { color: var(--circuit-accent); }
             .letto-circuit fieldset { margin: 4px 0; border: 1px solid var(--circuit-border); }
             .letto-circuit input[type=number] { width: 7em; }
         `});
