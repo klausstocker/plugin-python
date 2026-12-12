@@ -23,7 +23,7 @@ class BasePlugin(ABC):
     dev_example: ClassVar[Callable[[], dict] | None] = None
     dev_config_scripts: ClassVar[tuple[str, ...]] = ()
     dev_uses_jquery = True
-    dev_student_hint = "Edit the starter code and use the editor buttons. Reload this page to start a fresh preview."
+    dev_student_hint: ClassVar[str | None] = None
     IMAGE_TEMPLATE_LABEL = "Code-Editor"
     RESOURCE_NAME: str
     SERVICEPATH: str

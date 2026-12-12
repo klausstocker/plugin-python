@@ -16,12 +16,13 @@ from core.static_resources import SHARED_SCRIPTS, shared_script_response
 def install_dev_ui(
     app: FastAPI, service_path: str, plugin: str, *,
     example: Callable[[], dict], init_js: str, config_js: str, config_scripts: tuple[str, ...],
-    uses_jquery: bool, student_hint: str,
+    uses_jquery: bool = True, student_hint: str | None = None,
 ) -> None:
     if os.getenv("PLUGIN_DEV_UI", "false").lower() != "true":
         return
 
     jquery = '<script src="https://code.jquery.com/jquery-4.0.0.min.js"></script>' if uses_jquery else ""
+    hint = student_hint or "Edit the starter code and use the editor buttons. Reload this page to start a fresh preview."
     prefix = f"{service_path}/dev"
     resources = Path(os.getenv("RESOURCE_DIR", "/app/resources"))
     for script in SHARED_SCRIPTS:
@@ -50,7 +51,7 @@ def install_dev_ui(
 </head>
 <body>
 <h1>{plugin} student preview — Example 1</h1>
-<p>{escape("Read-only preview." if readonly else student_hint)}</p>
+<p>{escape("Read-only preview." if readonly else hint)}</p>
 <input type="hidden" class="dev_student_inp" value="">
 <div id="dev_student_div"></div>
 <script>
