@@ -71,8 +71,9 @@ jobs:
           docker run -d --name circuit-ci-nginx --network nw-letto -p 127.0.0.1:8311:80 \
             -v "${RUNNER_TEMP}/circuit-nginx.conf:/etc/nginx/conf.d/default.conf:ro" \
             -v "$PWD/proxy/plugincircuit.conf:/etc/nginx/plugincircuit.conf:ro" nginx:alpine
-          curl --retry 5 --retry-connrefused --fail --silent http://127.0.0.1:8311/plugincircuit/ping
-          curl --fail --silent http://127.0.0.1:8311/plugincircuit/api/open/pluginlist | jq -e '. == ["Circuit"]'
+          curl --retry 10 --retry-all-errors --retry-delay 1 --max-time 5 --fail --silent --show-error \
+            http://127.0.0.1:8311/plugincircuit/ping
+          curl --fail --silent --show-error http://127.0.0.1:8311/plugincircuit/api/open/pluginlist | jq -e '. == ["Circuit"]'
           for path in open/score open/getconfiguration api/open/score dev/config; do
             test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:8311/plugincircuit/$path")" = 404
           done
@@ -101,6 +102,7 @@ jobs:
         run: |
           docker compose -f yml/docker-service-pluginpythoncpp.yml logs --tail 100
           docker compose -f yml/docker-service-plugincircuit.yml logs --tail 100
+          docker logs --tail 100 circuit-ci-nginx || true
 
   images-arm64:
     runs-on: ubuntu-24.04-arm
