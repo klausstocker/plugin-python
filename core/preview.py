@@ -24,7 +24,7 @@ def editor_preview(plugin: str, service_path: str, config: str = "", plugin_dto=
             if isinstance(value, dict):
                 settings = value
                 break
-        except (ValueError, UnicodeError, binascii.Error):
+        except (ValueError, UnicodeError, binascii.Error, RecursionError):
             continue
 
     display = public_config(settings)

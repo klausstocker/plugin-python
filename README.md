@@ -277,11 +277,12 @@ working directory. By default, both scripts build these images for the local Doc
 
 - `klausstocker/python-cpp-plugin:latest`
 - `klausstocker/python-cpp-plugin-jobe:latest`
+- `klausstocker/circuit-plugin:latest`
 
-Pass `plugin` or `jobe` to build and push only that image, for example
+Pass `plugin`, `jobe`, or `circuit` to build and push only that image, for example
 `build.bat plugin` or `bash build.sh jobe`. The optional `--no-push` flag can
 appear before or after the image argument, for example `bash build.sh jobe --no-push`.
-Omit the image argument to build both images.
+Omit the image argument to build all three images.
 
 Docker must be running with Linux container support. Git supplies the plugin's
 build hash. A source archive without `.git` uses `unknown` as the build hash.
@@ -319,9 +320,84 @@ bash build.sh                  # Windows: .\build.bat
 git push origin v1.2.3         # Records the release tag on GitHub
 ```
 
-This publishes `:v1.2.3` and `:latest` for both repositories. Local scripts build
+This publishes `:v1.2.3` and `:latest` for all three image repositories. Local scripts build
 only the Docker engine's platform; the validation workflow checks AMD64 and
 ARM64 but does not publish multi-platform manifests.
+
+## Circuit plugin
+
+Circuit is an independent LeTTo plugin built on the shared Core. It uses an
+SVG editor with locally bundled JointJS and grades in Python. Its palette
+includes resistors, capacitors, inductors, diodes, voltage sources and ground.
+Teachers configure the palette, starter circuit, reference circuit, weights and
+tolerances. Students wire terminals and junctions, enter values in SI units, and
+can undo or redo edits. A saved submission can also be rendered read-only.
+
+### Local development
+
+Use Python 3.14 and install only Circuit's requirements. From the repository root:
+
+```bash
+python -m pip install -r plugins/circuit/requirements.txt
+python -m unittest discover -s tests/circuit
+PLUGIN_REGISTER_ON_READY=false PLUGIN_DEV_UI=true \
+  python -m uvicorn plugins.circuit.main:app --host 127.0.0.1 --port 8210
+```
+
+With the standalone development UI enabled, the teacher dialog is available at
+`/plugincircuit/dev/config` and the student editor at `/plugincircuit/dev/student`.
+The student page also supports `?readonly=true`. These pages use local resources.
+
+### Version 1 circuit and grading contract
+
+- Circuit documents contain `version`, `topology` and `layout`. Topology
+  contains components with a kind and optional SI value, junction IDs, and wires
+  with component-port or junction endpoints. Layout contains positions,
+  rotations in 90° increments, and optional wire vertices by ID.
+- The teacher configuration has `version: 1`, `public`, `solution` and
+  `rules`. Only the public version, palette (`allowed`) and starter circuit
+  (`starter`) go to students. The answer is a circuit document.
+- The internal LeTTo score request supplies `antwort` (or
+  `answerDto.answerText`), the complete teacher configuration in `config` and
+  the question's maximum in `grade`. Every score is computed from its request.
+- Validated wires define nets. Ground symbols share a global reference.
+  Crossing wires connect only through an explicit junction. Resistor,
+  capacitor and inductor terminals are interchangeable. Diode and voltage
+  source terminals are directional. An electrical match ignores IDs, layout,
+  wire routing and subdivisions of the same net.
+- The default relative weights for inventory, topology and values are 2, 5 and 3.
+  Values score only when topology matches. Numeric comparison uses the greater
+  of the absolute SI tolerance and the relative tolerance times the magnitude
+  of the reference value. The default relative tolerance is 5%. A search limit
+  returns `NichtEntschieden` for unusually ambiguous submissions.
+
+### Circuit image and LeTTo integration
+
+```bash
+DOCKER_DEFAULT_PLATFORM=linux/amd64 bash build.sh circuit --no-push
+```
+
+On Windows use `build.bat circuit --no-push`. The image name is
+`klausstocker/circuit-plugin`. It includes the shared Core and starts one
+`CircuitPlugin` container on port 8080. Enable the separate
+`yml/docker-service-plugincircuit.yml` in the LeTTo environment and include
+`proxy/plugincircuit.conf` in the LeTTo Nginx server block. The combined
+Circuit and Programming installation has three containers, including Jobe.
+
+Circuit expects the existing `nw-letto` network and LeTTo service credentials
+in `SERVICE_USER_PASSWORD`. Set `SERVER_NAME` or `CIRCUIT_URI_EXTERN` to the
+public origin and use `CIRCUIT_IMAGE_TAG` to select the image version.
+The default internal URL is `http://CircuitPlugin.nw-letto:8080/open`. The
+loopback host mapping defaults to port 8210 and provides local health and
+development access. Keep the internal `/open` interface on the trusted LeTTo
+network. Setup registers Circuit as an internal service. The browser-facing
+proxy uses an allowlist for assets, help, ping and public DTO/metadata routes.
+Keep `CIRCUIT_DEV_UI` disabled on deployed instances.
+
+For a local standalone start without LeTTo Setup, create the `nw-letto` Docker
+network if needed, set `PLUGIN_REGISTER_ON_READY=false`, and start the Circuit
+Compose project. Check `GET http://127.0.0.1:8210/plugincircuit/ping` for `pong`
+and `GET http://127.0.0.1:8210/open/pluginlist` for `["Circuit"]`.
 
 ## Start or update production services (Linux)
 

@@ -1,0 +1,40 @@
+name: circuit-plugin
+
+networks:
+  nw-letto:
+    external: true
+
+services:
+  circuitplugin:
+    image: "klausstocker/circuit-plugin:${CIRCUIT_IMAGE_TAG:-latest}"
+    restart: always
+    networks:
+      nw-letto:
+        aliases:
+          - CircuitPlugin.nw-letto
+    hostname: CircuitPlugin
+    container_name: CircuitPlugin
+    deploy:
+      resources:
+        limits:
+          memory: "${CIRCUIT_MEMORY_LIMIT:-256m}"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "2m"
+        max-file: "3"
+    ports:
+      - "127.0.0.1:${CIRCUIT_LOCAL_PORT:-8210}:8080"
+    volumes:
+      - ${VOLUME_LOG:-/opt/letto/docker/storage/log}/plugincircuit:/log
+    environment:
+      TZ: ${TIMEZONE:-Europe/Berlin}
+      network_letto_address: CircuitPlugin
+      docker_container_name: CircuitPlugin
+      letto_user_user_password: ${SERVICE_USER_PASSWORD:-}
+      letto_setup_uri: ${LETTO_SETUP_URI:-http://letto-setup.nw-letto:8096}
+      letto_plugin_uri_intern: ${CIRCUIT_URI_INTERN:-http://CircuitPlugin.nw-letto:8080}
+      letto_plugin_uri_extern: ${CIRCUIT_URI_EXTERN:-https://${SERVER_NAME:-localhost}}
+      PLUGIN_DEV_UI: ${CIRCUIT_DEV_UI:-false}
+      PLUGIN_REGISTER_ON_READY: ${PLUGIN_REGISTER_ON_READY:-true}
+      PLUGIN_CIRCUIT_LOG_LEVEL: ${PLUGIN_CIRCUIT_LOG_LEVEL:-INFO}

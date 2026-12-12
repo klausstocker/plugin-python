@@ -1,0 +1,217 @@
+import base64
+import copy
+import html
+import json
+import logging
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+from core.api import create_app
+from core.settings import ServiceSettings
+from plugins.circuit.evaluation import evaluate
+from plugins.circuit.plugin import PluginCircuit
+
+
+def wire(number, a, b):
+    return {"id": f"w{number}", "start": {"id": a[0], "port": a[1]}, "end": {"id": b[0], "port": b[1]}}
+
+
+def circuit():
+    return {
+        "version": 1,
+        "topology": {
+            "components": [
+                {"id": "source", "kind": "voltage", "value": 5},
+                {"id": "reference_resistor", "kind": "resistor", "value": 1000},
+                {"id": "ground", "kind": "ground"},
+            ],
+            "wires": [
+                wire(1, ("source", "a"), ("reference_resistor", "a")),
+                wire(2, ("source", "b"), ("reference_resistor", "b")),
+                wire(3, ("source", "b"), ("ground", "a")),
+            ],
+        },
+    }
+
+
+def config():
+    return {
+        "version": 1,
+        "public": {"allowed": ["resistor", "voltage", "ground"]},
+        "solution": circuit(),
+        "rules": {"relative_tolerance": 0.02, "absolute_tolerance": 0.000123456},
+    }
+
+
+def renamed_circuit():
+    actual = circuit()
+    topology = actual["topology"]
+    topology["components"][1] = {"id": "other", "kind": "resistor", "value": 1019}
+    topology["junctions"] = ["branch"]
+    topology["wires"] = [
+        wire(10, ("source", "a"), ("other", "b")),
+        wire(11, ("other", "a"), ("branch", None)),
+        wire(12, ("ground", "a"), ("branch", None)),
+        wire(13, ("source", "b"), ("branch", None)),
+    ]
+    actual["layout"] = {
+        "components": {"other": {"x": 180, "y": 50, "rotation": 90}},
+        "junctions": {"branch": {"x": 100, "y": 20}},
+        "wires": {"w11": [{"x": 50, "y": 10}]},
+    }
+    return actual
+
+
+class EvaluationTest(unittest.TestCase):
+    def score(self, answer, teacher=None):
+        return evaluate(json.dumps(answer), json.dumps(teacher or config()), 10)
+
+    def test_equivalent_layout_ports_and_junctions(self):
+        actual = renamed_circuit()
+        actual["topology"]["components"].reverse()
+        actual["topology"]["wires"].reverse()
+        result = self.score(actual)
+        self.assertEqual((result.status, result.punkteIst), ("OK", 10))
+
+    def test_wrong_net_and_polarity(self):
+        actual = circuit()
+        actual["topology"]["wires"].pop()
+        self.assertEqual(self.score(actual).punkteIst, 2)
+        actual = circuit()
+        actual["topology"]["wires"][2]["start"]["port"] = "a"
+        self.assertEqual(self.score(actual).punkteIst, 2)
+
+    def test_short_and_invalid_reference(self):
+        actual = circuit()
+        actual["topology"]["wires"].append(wire(4, ("source", "b"), ("source", "a")))
+        result = self.score(actual)
+        self.assertEqual((result.status, result.punkteIst), ("TEILWEISE_OK", 2))
+        self.assertIn("kurzgeschlossen", result.feedback)
+        teacher = config()
+        teacher["solution"] = actual
+        self.assertEqual(self.score(circuit(), teacher).status, "ANGABEFEHLER_EH")
+
+    def test_values_and_weights(self):
+        actual = circuit()
+        actual["topology"]["components"][1]["value"] = 1021
+        self.assertEqual(self.score(actual).punkteIst, 7)
+        absolute = config()
+        absolute["rules"]["absolute_tolerance"] = 21
+        self.assertEqual(self.score(actual, absolute).punkteIst, 10)
+        values_disabled = config()
+        values_disabled["rules"]["weights"] = {"components": 0, "topology": 1, "values": 0}
+        self.assertEqual(self.score(actual, values_disabled).punkteIst, 10)
+
+    def test_values_can_match_a_different_isomorphism(self):
+        reference = circuit()
+        reference["topology"]["components"].append({"id": "parallel", "kind": "resistor", "value": 2200})
+        reference["topology"]["wires"] += [
+            wire(4, ("parallel", "a"), ("source", "a")),
+            wire(5, ("parallel", "b"), ("source", "b")),
+        ]
+        actual = copy.deepcopy(reference)
+        actual["topology"]["components"][1]["value"] = 2200
+        actual["topology"]["components"][3]["value"] = 1000
+        teacher = config()
+        teacher["solution"] = reference
+        self.assertEqual(self.score(actual, teacher).punkteIst, 10)
+
+    def test_invalid_data(self):
+        mutations = (
+            lambda c: c.update(version=2),
+            lambda c: c["topology"]["wires"][0]["end"].update(id="absent"),
+            lambda c: c["topology"]["wires"][2]["end"].update(port="b"),
+            lambda c: c["topology"]["wires"].append(wire(4, ("reference_resistor", "a"), ("source", "a"))),
+            lambda c: c["topology"]["components"][1].update(id="source"),
+            lambda c: c["topology"]["components"][1].update(value=float("nan")),
+            lambda c: c["topology"]["components"][1].update(kind="inductor"),
+            lambda c: c.update(layout={"wires": {"unknown": []}}),
+        )
+        for mutate in mutations:
+            with self.subTest(mutation=mutate):
+                actual = circuit()
+                mutate(actual)
+                result = self.score(actual)
+                self.assertEqual((result.status, result.punkteIst), ("FALSCH", 0))
+        self.assertEqual(evaluate("{", json.dumps(config()), 10).status, "FALSCH")
+        self.assertEqual(evaluate(json.dumps(circuit()), "{}", 10).status, "ANGABEFEHLER_EH")
+
+    def test_bounded_search(self):
+        with patch("plugins.circuit.evaluation.MATCH_BUDGET", 0):
+            self.assertEqual(self.score(circuit()).status, "NichtEntschieden")
+
+
+class ApiTest(unittest.TestCase):
+    def setUp(self):
+        resources = Path(__file__).resolve().parents[2] / "plugins/circuit/resources"
+        env = patch.dict("os.environ", {"RESOURCE_DIR": str(resources), "PLUGIN_REGISTER_ON_READY": "false"})
+        env.start()
+        self.addCleanup(env.stop)
+        settings = ServiceSettings.from_env("CircuitPlugin", "1.0", "/plugincircuit", "test", "MIT")
+        self.app = create_app(settings=settings, plugins=[PluginCircuit], logger=logging.getLogger(__name__))
+        self.client = TestClient(self.app)
+        self.addCleanup(self.client.close)
+        self.request = {"typ": "Circuit", "name": "c", "config": json.dumps(config())}
+
+    def assert_public(self, dto):
+        self.assertEqual(set(json.loads(base64.b64decode(dto["jsonData"]))), {"allowed", "starter", "version"})
+        if "config" in dto["params"]:
+            self.assertEqual(set(json.loads(dto["params"]["config"])), {"allowed", "starter", "version"})
+
+    def test_public_dtos_and_preview(self):
+        for path in ("/open/loadplugindto", "/open/reloadplugindto", "/plugincircuit/api/open/reloadplugindto"):
+            with self.subTest(path=path):
+                self.assert_public(self.client.post(path, json=self.request).json())
+        forged = dict(self.request, pluginDto={"jsonData": base64.b64encode(self.request["config"].encode()).decode()})
+        preview = html.unescape(self.client.post("/open/gethtml", json=forged).text)
+        self.assertIn("initPluginCircuit", preview)
+        self.assertIn("false", preview)
+        self.assertNotIn("reference_resistor", preview)
+        self.assertNotIn("0.000123456", preview)
+        self.assertNotIn("solution", preview)
+
+    def test_configuration_state_and_stateless_score(self):
+        teacher = dict(self.request, configurationID="teacher-dialog")
+        info = self.client.post("/open/configurationinfo", json=teacher).json()
+        self.assertEqual(info["javaScriptMethode"], "configPluginCircuit")
+        result = self.client.post("/open/setconfigurationdata", json=dict(teacher, configuration=teacher["config"])).json()
+        self.assertEqual(result["config"], teacher["config"])
+        self.assert_public(result["pluginDto"])
+        self.assertEqual(self.client.post("/open/getconfiguration", json=teacher).text, teacher["config"])
+        self.assert_public(self.client.post("/open/reloadplugindto", json=teacher).json())
+        self.assert_public(self.client.post("/plugincircuit/api/open/reloadplugindto",
+                                          json={"typ": "Circuit", "configurationID": teacher["configurationID"]}).json())
+
+        evaluation = dict(self.request, antwort=json.dumps(renamed_circuit()), grade=7)
+        self.assertEqual(self.client.post("/open/score", json=evaluation).json()["punkteIst"], 7)
+        other = config()
+        other["solution"]["topology"]["components"][1]["value"] = 9999
+        self.assertAlmostEqual(self.client.post("/open/score", json=dict(evaluation, config=json.dumps(other))).json()["punkteIst"], 4.9)
+        self.assertEqual(self.client.post("/open/score", json=evaluation).json()["punkteIst"], 7)
+
+        # A browser DTO and a configuration ID cannot supply grading configuration.
+        evaluation = dict(evaluation, config="", configurationID="teacher-dialog",
+                          pluginDto={"jsonData": teacher["config"], "params": {"config": teacher["config"]}})
+        score = self.client.post("/open/score", json=evaluation).json()
+        self.assertEqual(score["status"], "ANGABEFEHLER_EH")
+        for path in ("score", "configurationinfo", "setconfigurationdata", "getconfiguration"):
+            self.assertEqual(self.client.post(f"/plugincircuit/api/open/{path}", json=teacher).status_code, 404)
+
+    def test_render_uses_validated_saved_answer(self):
+        req = dict(self.request, antwort=json.dumps(renamed_circuit()))
+        preview = html.unescape(self.client.post("/open/renderpluginresult", json=req).json()["source"])
+        self.assertIn("1019", preview)
+        self.assertNotIn("reference_resistor", preview)
+
+    def test_static_assets_and_metadata(self):
+        self.assertEqual(self.client.get("/open/pluginlist").json(), ["Circuit"])
+        meta = self.client.post("/open/generalinfo", json="Circuit").json()
+        self.assertEqual(meta["initPluginJS"], "initPluginCircuit")
+        self.assertTrue(all("@ERROR:" not in lib["js_code"] for lib in meta["javascriptLibrariesLocal"]))
+        self.assertEqual(self.client.get("/plugincircuit/static/vendor/joint-4.3.5.min.js").status_code, 200)
+        image = self.client.post("/open/image", json=self.request).json()
+        self.assertTrue(base64.b64decode(image["base64Image"]).startswith(b"\x89PNG"))
+        self.assertEqual(self.client.get("/plugincircuit/dev/config").status_code, 404)

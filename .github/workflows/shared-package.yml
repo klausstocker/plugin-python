@@ -29,6 +29,19 @@ jobs:
           node-version: '24'
       - run: node --test tests/*.js
 
+  circuit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - run: python -m pip install -r plugins/circuit/requirements.txt
+      - run: python -m unittest discover -s tests/circuit
+      - run: |
+          node --check plugins/circuit/resources/plugins/Circuit/CircuitScript.js
+          node --check plugins/circuit/resources/plugins/Circuit/CircuitConfigScript.js
+
   images-amd64:
     runs-on: ubuntu-latest
     steps:
@@ -36,7 +49,34 @@ jobs:
       - run: bash build.sh --no-push
         env:
           DOCKER_DEFAULT_PLATFORM: linux/amd64
-      - name: Validate Compose and start both images
+      - name: Validate standalone Circuit
+        env:
+          PLUGIN_REGISTER_ON_READY: 'false'
+          VOLUME_LOG: ${{ runner.temp }}/letto-logs
+        run: |
+          docker network create nw-letto
+          docker compose -f yml/docker-service-plugincircuit.yml config --quiet
+          docker compose -f yml/docker-service-plugincircuit.yml up --pull never --no-build -d --wait --wait-timeout 60
+          test "$(docker compose -f yml/docker-service-plugincircuit.yml ps -q | wc -l)" -eq 1
+          curl --fail --silent http://127.0.0.1:8210/open/pluginlist | jq -e '. == ["Circuit"]'
+          curl --fail --silent --output /dev/null http://127.0.0.1:8210/plugincircuit/static/vendor/joint-4.3.5.min.js
+      - name: Verify the Circuit proxy boundary
+        run: |
+          cat > "${RUNNER_TEMP}/circuit-nginx.conf" <<'EOF'
+          server {
+              listen 80;
+              include /etc/nginx/plugincircuit.conf;
+          }
+          EOF
+          docker run -d --name circuit-ci-nginx --network nw-letto -p 127.0.0.1:8311:80 \
+            -v "${RUNNER_TEMP}/circuit-nginx.conf:/etc/nginx/conf.d/default.conf:ro" \
+            -v "$PWD/proxy/plugincircuit.conf:/etc/nginx/plugincircuit.conf:ro" nginx:alpine
+          curl --retry 5 --retry-connrefused --fail --silent http://127.0.0.1:8311/plugincircuit/ping
+          curl --fail --silent http://127.0.0.1:8311/plugincircuit/api/open/pluginlist | jq -e '. == ["Circuit"]'
+          for path in open/score open/getconfiguration api/open/score dev/config; do
+            test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:8311/plugincircuit/$path")" = 404
+          done
+      - name: Validate combined Compose services
         env:
           PLUGIN_REGISTER_ON_READY: 'false'
           PLUGIN_DEV_UI: 'true'
@@ -46,9 +86,10 @@ jobs:
           SERVICE_USER_PASSWORD: ci-test
           SERVER_NAME: localhost
         run: |
-          docker network create nw-letto
           docker compose -f yml/docker-service-pluginpythoncpp.yml config --quiet
           docker compose -f yml/docker-service-pluginpythoncpp.yml up --pull never --no-build -d --wait --wait-timeout 180
+          test "$(docker compose -f yml/docker-service-pluginpythoncpp.yml ps -q | wc -l)" -eq 2
+          test "$(docker compose -f yml/docker-service-plugincircuit.yml ps -q | wc -l)" -eq 1
           curl --fail --silent http://127.0.0.1:8209/open/pluginlist | jq -e '. == ["Python","Cpp","SQL"]'
           python3 scripts/check_compose_scores.py http://127.0.0.1:8209
           for prefix in pluginpython plugincpp pluginsql; do
@@ -57,7 +98,9 @@ jobs:
           done
       - name: Show container logs on failure
         if: failure()
-        run: docker compose -f yml/docker-service-pluginpythoncpp.yml logs --tail 100
+        run: |
+          docker compose -f yml/docker-service-pluginpythoncpp.yml logs --tail 100
+          docker compose -f yml/docker-service-plugincircuit.yml logs --tail 100
 
   images-arm64:
     runs-on: ubuntu-24.04-arm

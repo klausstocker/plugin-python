@@ -1,0 +1,20 @@
+"""Standalone Circuit service."""
+
+import os
+from pathlib import Path
+
+from core.api import create_app
+from core.logging import configure_logging
+from core.settings import ServiceSettings
+from plugins.circuit.plugin import PluginCircuit
+
+
+os.environ.setdefault("RESOURCE_DIR", str(Path(__file__).with_name("resources")))
+settings = ServiceSettings.from_env(
+    name="CircuitPlugin", version=PluginCircuit.VERSION, service_path=PluginCircuit.SERVICEPATH,
+    author="Klaus Stocker", license="OpenSource",
+)
+app = create_app(
+    settings=settings, plugins=[PluginCircuit],
+    logger=configure_logging("plugin-circuit", "/log/plugincircuit.log", "PLUGIN_CIRCUIT_LOG_LEVEL"),
+)

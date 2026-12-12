@@ -1,0 +1,148 @@
+"""Compare electrical circuits with a colored graph of devices, terminals and nets."""
+
+import json
+import math
+from collections import Counter
+
+import networkx as nx
+from networkx.algorithms.isomorphism import GraphMatcher
+from networkx.utils import UnionFind
+from pydantic import ValidationError
+
+from core.dto import PluginScoreInfoDto
+from plugins.circuit.models import POLARIZED, PORTS, VALUE_KINDS, Circuit, Rules, TeacherConfig
+
+
+MAX_DOCUMENT_LENGTH = 200_000
+MATCH_BUDGET = 25_000
+
+
+def load_circuit(raw: str) -> Circuit:
+    if len(raw) > MAX_DOCUMENT_LENGTH:
+        raise ValueError("Circuit document too large")
+    data = json.loads(raw)
+    if not isinstance(data, dict) or data.get("version") != 1 or "topology" not in data:
+        raise ValueError("Missing versioned circuit topology")
+    return Circuit.model_validate(data)
+
+
+def electrical_graph(circuit: Circuit) -> tuple[nx.Graph, bool]:
+    """Collapse all connected terminals, including the global ground, into nets."""
+    ground = ("ground",)
+    nets = UnionFind([ground])
+    for wire in circuit.topology.wires:
+        nets.union(wire.start.key(), wire.end.key())
+    for component in circuit.topology.components:
+        if component.kind == "ground":
+            nets.union(ground, (component.id, "a"))
+
+    graph = nx.Graph()
+    graph.add_node(("net", nets[ground]), role="ground")
+    shorted = False
+    for component in circuit.topology.components:
+        if component.kind == "ground":
+            continue
+        device = ("device", component.id)
+        graph.add_node(device, role=component.kind, value=component.value)
+        device_nets = set()
+        for port in PORTS[component.kind]:
+            endpoint = (component.id, port)
+            net = ("net", nets[endpoint])
+            terminal = ("terminal", endpoint)
+            if net not in graph:
+                graph.add_node(net, role="net")
+            graph.add_node(terminal, role=f"terminal:{port}" if component.kind in POLARIZED else "terminal")
+            graph.add_edge(device, terminal)
+            graph.add_edge(terminal, net)
+            device_nets.add(net)
+        shorted |= len(device_nets) < len(PORTS[component.kind])
+    return graph, shorted
+
+
+class MatchBudgetExceeded(Exception):
+    pass
+
+
+class CircuitMatcher(GraphMatcher):
+    """Bound search on large symmetric graphs."""
+
+    def __init__(self, actual, expected, node_match):
+        super().__init__(actual, expected, node_match=node_match)
+        self.remaining = MATCH_BUDGET
+
+    def syntactic_feasibility(self, actual, expected):
+        self.remaining -= 1
+        if self.remaining < 0:
+            raise MatchBudgetExceeded
+        return super().syntactic_feasibility(actual, expected)
+
+
+def equivalent(actual: nx.Graph, expected: nx.Graph, rules: Rules | None = None) -> bool:
+    def match(a, b):
+        if a["role"] != b["role"]:
+            return False
+        if rules is None or b["role"] not in VALUE_KINDS:
+            return True
+        value = a["value"]
+        target = b["value"]
+        return value is not None and target is not None and math.isclose(
+            value, target, rel_tol=0, abs_tol=max(rules.absolute_tolerance, abs(target) * rules.relative_tolerance),
+        )
+
+    return CircuitMatcher(actual, expected, match).is_isomorphic()
+
+
+def inventory(graph: nx.Graph):
+    return Counter(node["role"] for key, node in graph.nodes(data=True) if key[0] == "device")
+
+
+def evaluate(answer: str, config: str, grade: float) -> PluginScoreInfoDto:
+    grade = grade if math.isfinite(grade) and grade >= 0 else 0
+    score = PluginScoreInfoDto(punkteSoll=grade)
+    try:
+        if len(config) > MAX_DOCUMENT_LENGTH:
+            raise ValueError("Configuration document too large")
+        settings = TeacherConfig.model_validate_json(config)
+        expected, expected_short = electrical_graph(settings.solution)
+        if expected_short:
+            raise ValueError("Reference is shorted")
+    except (ValidationError, ValueError):
+        score.status = "ANGABEFEHLER_EH"
+        score.feedback = "Die Bewertungskonfiguration der Frage ist ungültig."
+        return score
+
+    try:
+        actual_circuit = load_circuit(answer)
+        if any(c.kind not in settings.public.allowed for c in actual_circuit.topology.components):
+            raise ValueError("Component outside the palette")
+    except (ValueError, RecursionError):
+        score.feedback = "Die abgegebene Schaltung ist ungültig."
+        return score
+
+    actual, shorted = electrical_graph(actual_circuit)
+    weights = settings.rules.weights
+    try:
+        parts_match = inventory(actual) == inventory(expected)
+        check_topology = bool(weights.topology or weights.values)
+        topology_matches = check_topology and parts_match and not shorted and equivalent(actual, expected)
+        values_match = bool(weights.values and topology_matches and equivalent(actual, expected, settings.rules))
+    except MatchBudgetExceeded:
+        score.status = "NichtEntschieden"
+        score.feedback = "Die Schaltung konnte innerhalb des Suchlimits nicht bewertet werden."
+        return score
+
+    earned = weights.components * parts_match + weights.topology * topology_matches + weights.values * values_match
+    total = weights.components + weights.topology + weights.values
+    score.punkteIst = grade * (earned / total)
+    score.status = "OK" if earned == total else "TEILWEISE_OK" if earned else "FALSCH"
+    feedback = []
+    if not parts_match:
+        feedback.append("Der Bauteilbestand weicht ab.")
+    if check_topology and shorted:
+        feedback.append("Mindestens ein Bauteil ist kurzgeschlossen.")
+    elif check_topology and parts_match and not topology_matches:
+        feedback.append("Die Verschaltung weicht ab.")
+    if weights.values and topology_matches and not values_match:
+        feedback.append("Mindestens ein Bauteilwert fehlt oder liegt außerhalb der Toleranz.")
+    score.feedback = " ".join(feedback) or "Die Schaltung erfüllt die gewählten Bewertungskriterien."
+    return score

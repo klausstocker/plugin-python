@@ -1,0 +1,150 @@
+"""Version 1 circuit documents and teacher/student configuration."""
+
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+Kind = Literal["resistor", "capacitor", "inductor", "diode", "voltage", "ground"]
+KINDS = ("resistor", "capacitor", "inductor", "diode", "voltage", "ground")
+PORTS = {kind: ("a", "b") for kind in KINDS if kind != "ground"} | {"ground": ("a",)}
+POLARIZED = {"diode", "voltage"}
+VALUE_KINDS = {"resistor", "capacitor", "inductor", "voltage"}
+
+Id = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,48}$")]
+Coordinate = Annotated[int, Field(ge=0, le=5000)]
+Magnitude = Annotated[float, Field(ge=0, le=1e15, allow_inf_nan=False)]
+
+
+class Model(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class Point(Model):
+    x: Coordinate
+    y: Coordinate
+
+
+class Placement(Point):
+    rotation: Literal[0, 90, 180, 270] = 0
+
+
+class Component(Model):
+    id: Id
+    kind: Kind
+    value: Magnitude | None = None
+
+    @model_validator(mode="after")
+    def check_value(self):
+        if self.value is not None and self.kind not in VALUE_KINDS:
+            raise ValueError("This component has no numeric value")
+        return self
+
+
+class Endpoint(Model):
+    id: Id
+    port: Literal["a", "b"] | None = None
+
+    def key(self):
+        return self.id, self.port
+
+
+class Wire(Model):
+    id: Id
+    start: Endpoint
+    end: Endpoint
+
+
+class Topology(Model):
+    components: list[Component] = Field(default_factory=list, max_length=40)
+    junctions: list[Id] = Field(default_factory=list, max_length=80)
+    wires: list[Wire] = Field(default_factory=list, max_length=160)
+
+
+class Layout(Model):
+    components: dict[Id, Placement] = Field(default_factory=dict, max_length=40)
+    junctions: dict[Id, Point] = Field(default_factory=dict, max_length=80)
+    wires: dict[Id, Annotated[list[Point], Field(max_length=32)]] = Field(default_factory=dict, max_length=160)
+
+
+class Circuit(Model):
+    version: Literal[1] = 1
+    topology: Topology = Field(default_factory=Topology)
+    layout: Layout = Field(default_factory=Layout)
+
+    @model_validator(mode="after")
+    def validate_references(self):
+        components = {component.id: component for component in self.topology.components}
+        junctions = set(self.topology.junctions)
+        wires = {wire.id for wire in self.topology.wires}
+        ids = components.keys() | junctions | wires
+        if len(ids) != len(self.topology.components) + len(self.topology.junctions) + len(self.topology.wires):
+            raise ValueError("Duplicate circuit IDs")
+
+        ports = {(component.id, port) for component in components.values() for port in PORTS[component.kind]}
+        ports.update((junction, None) for junction in junctions)
+        edges = set()
+        for wire in self.topology.wires:
+            a, b = wire.start.key(), wire.end.key()
+            if a == b or a not in ports or b not in ports:
+                raise ValueError("Invalid wire endpoint")
+            edge = frozenset((a, b))
+            if edge in edges:
+                raise ValueError("Duplicate wire")
+            edges.add(edge)
+
+        if (self.layout.components.keys() - components.keys()
+                or self.layout.junctions.keys() - junctions
+                or self.layout.wires.keys() - wires):
+            raise ValueError("Layout references an unknown circuit object")
+        return self
+
+
+class PublicConfig(Model):
+    version: Literal[1] = 1
+    allowed: list[Kind] = Field(default_factory=lambda: list(KINDS), max_length=len(KINDS))
+    starter: Circuit = Field(default_factory=Circuit)
+
+    @model_validator(mode="after")
+    def validate_palette(self):
+        if len(set(self.allowed)) != len(self.allowed):
+            raise ValueError("Duplicate palette entry")
+        if any(component.kind not in self.allowed for component in self.starter.topology.components):
+            raise ValueError("Starter uses a component outside the palette")
+        return self
+
+
+class Weights(Model):
+    components: Magnitude = 2
+    topology: Magnitude = 5
+    values: Magnitude = 3
+
+    @model_validator(mode="after")
+    def validate_total(self):
+        if not (self.components or self.topology or self.values):
+            raise ValueError("At least one criterion must have a positive weight")
+        return self
+
+
+class Rules(Model):
+    weights: Weights = Field(default_factory=Weights)
+    relative_tolerance: Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)] = 0.05
+    absolute_tolerance: Magnitude = 0
+
+
+class TeacherConfig(Model):
+    version: Literal[1]
+    public: PublicConfig
+    solution: Circuit
+    rules: Rules
+
+    @model_validator(mode="after")
+    def validate_solution(self):
+        if not any(component.kind != "ground" for component in self.solution.topology.components):
+            raise ValueError("The reference circuit is empty")
+        for component in self.solution.topology.components:
+            if component.kind not in self.public.allowed:
+                raise ValueError("Reference uses a component outside the palette")
+            if self.rules.weights.values and component.kind in VALUE_KINDS and component.value is None:
+                raise ValueError("Reference component is missing a value")
+        return self

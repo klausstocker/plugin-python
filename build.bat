@@ -10,6 +10,7 @@ if /i "%~1"=="--help" goto help
 if /i "%~1"=="-Help" goto help
 if /i "%~1"=="jobe" goto target_arg
 if /i "%~1"=="plugin" goto target_arg
+if /i "%~1"=="circuit" goto target_arg
 goto usage_error
 :no_push_arg
 set "NO_PUSH=1"
@@ -56,16 +57,23 @@ ver >nul
 if errorlevel 1 goto failed
 set "PLUGIN_IMAGE=klausstocker/python-cpp-plugin"
 set "JOBE_IMAGE=klausstocker/python-cpp-plugin-jobe"
-set "IMAGES=!PLUGIN_IMAGE! !JOBE_IMAGE!"
+set "CIRCUIT_IMAGE=klausstocker/circuit-plugin"
+set "IMAGES=!PLUGIN_IMAGE! !JOBE_IMAGE! !CIRCUIT_IMAGE!"
 if /i "!TARGET!"=="plugin" set "IMAGES=!PLUGIN_IMAGE!"
 if /i "!TARGET!"=="jobe" set "IMAGES=!JOBE_IMAGE!"
+if /i "!TARGET!"=="circuit" set "IMAGES=!CIRCUIT_IMAGE!"
 echo Building images with PLUGIN_BUILD_HASH=!PLUGIN_BUILD_HASH!
 if /i "!TARGET!"=="jobe" goto build_jobe
+if /i "!TARGET!"=="circuit" goto build_circuit
 docker build --build-arg "PLUGIN_BUILD_HASH=!PLUGIN_BUILD_HASH!" -t "!PLUGIN_IMAGE!:latest" -f "%SCRIPT_DIR%plugins\programming\Dockerfile" "%SCRIPT_DIR%."
 if errorlevel 1 goto failed
 if /i "!TARGET!"=="plugin" goto tag_images
 :build_jobe
 docker build --build-arg "PLUGIN_BUILD_HASH=!PLUGIN_BUILD_HASH!" -t "!JOBE_IMAGE!:latest" -f "%SCRIPT_DIR%jobe\Dockerfile" "%SCRIPT_DIR%."
+if errorlevel 1 goto failed
+if /i "!TARGET!"=="jobe" goto tag_images
+:build_circuit
+docker build --build-arg "PLUGIN_BUILD_HASH=!PLUGIN_BUILD_HASH!" -t "!CIRCUIT_IMAGE!:latest" -f "%SCRIPT_DIR%plugins\circuit\Dockerfile" "%SCRIPT_DIR%."
 if errorlevel 1 goto failed
 :tag_images
 for %%t in (!TAGS!) do for %%i in (!IMAGES!) do (
@@ -95,5 +103,5 @@ exit /b 1
 call :help
 exit /b 1
 :help
-echo Usage: build.bat [jobe^|plugin] [--no-push]
+echo Usage: build.bat [jobe^|plugin^|circuit] [--no-push]
 exit /b 0
