@@ -5,7 +5,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 
-ROOT = Path(__file__).resolve().parents[1] / "resources" / "plugins"
+ROOT = Path(__file__).resolve().parents[1] / "plugins/programming/resources" / "plugins"
 SIZE = (1000, 420)
 COLORS = {
     "text": "#303942", "keyword": "#8959a8", "function": "#4271ae",

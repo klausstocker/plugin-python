@@ -61,7 +61,7 @@ if /i "!TARGET!"=="plugin" set "IMAGES=!PLUGIN_IMAGE!"
 if /i "!TARGET!"=="jobe" set "IMAGES=!JOBE_IMAGE!"
 echo Building images with PLUGIN_BUILD_HASH=!PLUGIN_BUILD_HASH!
 if /i "!TARGET!"=="jobe" goto build_jobe
-docker build --build-arg "PLUGIN_BUILD_HASH=!PLUGIN_BUILD_HASH!" -t "!PLUGIN_IMAGE!:latest" -f "%SCRIPT_DIR%Dockerfile" "%SCRIPT_DIR%."
+docker build --build-arg "PLUGIN_BUILD_HASH=!PLUGIN_BUILD_HASH!" -t "!PLUGIN_IMAGE!:latest" -f "%SCRIPT_DIR%plugins\programming\Dockerfile" "%SCRIPT_DIR%."
 if errorlevel 1 goto failed
 if /i "!TARGET!"=="plugin" goto tag_images
 :build_jobe

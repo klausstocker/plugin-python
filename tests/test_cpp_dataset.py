@@ -60,8 +60,8 @@ class TestCppDataset(unittest.TestCase):
                                  'files': {'dataset.h': 'stale', 'helpers.h': 'stale', 'helpers.c': 'stale'}})
             for current in (main.VarHashDto.model_validate({
                     'vars': {'speed': {'calcErgebnisDto': {'json': '{"d":14}'}}}}), None):
-                with self.subTest(language=language, current=current), patch.object(
-                        main, 'check_catch2', return_value=CheckResult({'count': 1})) as check:
+                with self.subTest(language=language, current=current), patch(
+                        'plugins.programming.cpp_plugin.check_catch2', return_value=CheckResult({'count': 1})) as check:
                     result = main.PluginCpp('', '').score('answer', None, None, 2,
                                                           config=config, varsQuestion=current)
                     self.assertEqual(result.punkteIst, 2)
@@ -95,8 +95,8 @@ class TestCppDataset(unittest.TestCase):
                 current = main.VarHashDto.model_validate({'vars': {
                     item['name']: {'calcErgebnisDto': {'json': json.dumps({'d': item['value']})}}
                     for item in variables}})
-                with self.subTest(language=language, metadata=metadata), patch.object(
-                        main, 'check_catch2', return_value=CheckResult({'count': 1})) as check:
+                with self.subTest(language=language, metadata=metadata), patch(
+                        'plugins.programming.cpp_plugin.check_catch2', return_value=CheckResult({'count': 1})) as check:
                     score = main.PluginCpp('', '').score('answer', None, None, 2,
                                                         config=json.dumps(config), varsQuestion=current)
                     self.assertEqual(score.punkteIst, 2, score.feedback)
@@ -130,7 +130,7 @@ class TestCppDataset(unittest.TestCase):
         from pathlib import Path
         from fastapi import FastAPI
         from app.static_resources import install_static_resources
-        resources = Path(__file__).resolve().parents[1] / 'resources'
+        resources = Path(__file__).resolve().parents[1] / 'plugins/programming/resources'
         with patch.dict(os.environ, {'RESOURCE_DIR': str(resources)}):
             app = FastAPI()
             install_static_resources(app, '/custom/cpp', 'Cpp', root_alias=False)

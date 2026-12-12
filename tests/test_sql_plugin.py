@@ -13,6 +13,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app import main, sql_execution_endpoints as sql_api, code_execution_endpoints as common
+from core.static_resources import resource_path
 from app.dev_ui import install_dev_ui
 from app.static_resources import install_static_resources
 from shared.check_result import CheckResult
@@ -227,7 +228,7 @@ class Checker(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()['punkteIst'], 8, response.text)
 
-    @patch('app.main.check_sql', return_value=CheckResult({'count': 2, 'failure_count': 1}))
+    @patch('plugins.programming.sql_plugin.check_sql', return_value=CheckResult({'count': 2, 'failure_count': 1}))
     def test_lettoscore_uses_sql_settings_and_ignores_linter(self, check):
         config = {'preparation': PREPARATION, 'validation': TESTS, 'cpuTime': 9, 'linterWeight': 1}
         response = self.client.post('/open/score', json={'typ': 'SQL', 'config': json.dumps(config), 'antwort': 'SELECT 1;', 'grade': 8})
@@ -237,7 +238,7 @@ class Checker(unittest.TestCase):
         self.assertEqual(check.call_args.kwargs['cputime'], 9)
 
     def test_static_help_config_state_and_development_dialog(self):
-        with patch.dict(os.environ, {'RESOURCE_DIR': str(ROOT / 'resources'), 'PLUGIN_DEV_UI': 'true'}):
+        with patch.dict(os.environ, {'RESOURCE_DIR': str(ROOT / 'plugins/programming/resources'), 'PLUGIN_DEV_UI': 'true'}):
             plugin = main.create_plugin('SQL', '', '')
             info = plugin.plugin_general_info('SQL')
             self.assertEqual(info.initPluginJS, 'initPluginSQL')
@@ -246,7 +247,7 @@ class Checker(unittest.TestCase):
                 "plugins/SQL/SQLScript.js", "plugins/SQL/SQLConfigScript.js",
             ])
             for lib in info.javascriptLibrariesLocal:
-                self.assertEqual(lib.js_code, (ROOT / "resources" / lib.name).read_text(encoding="utf-8"))
+                self.assertEqual(lib.js_code, resource_path(ROOT / "plugins/programming/resources", lib.name).read_text(encoding="utf-8"))
             state = main.create_or_update_configuration_state('sql-test', typ='SQL', plugin_python=plugin)
             self.addCleanup(main.CONFIG_STATES.pop, 'sql-test', None)
             self.assertEqual(state.pluginConfigurationInfoDto.javaScriptMethode, 'configPluginSQL')

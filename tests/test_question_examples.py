@@ -136,6 +136,6 @@ class TestExampleSubmissions(unittest.TestCase):
         self.assertNotIn("Build the HTML guide", html)
         self.assertNotIn("Run locally", html)
         self.assertNotIn("Teacher checker", html)
-        help_text = (root / "resources/help/Python.html").read_text(encoding="utf-8")
+        help_text = (root / "plugins/programming/resources/help/Python.html").read_text(encoding="utf-8")
         self.assertIn('href="static/examples.html"', help_text)
         self.assertIn('data-plugin-help-file="examples.html"', help_text)

@@ -5,16 +5,17 @@ const path = require('node:path');
 const {test} = require('node:test');
 const vm = require('node:vm');
 
-const resources = path.join(__dirname, '..', 'resources', 'plugins');
+const resources = path.join(__dirname, '..', 'plugins', 'programming', 'resources', 'plugins');
 const source = (plugin, suffix = 'Script') =>
     readFileSync(path.join(resources, plugin, plugin + suffix + '.js'), 'utf8');
 
 for (const plugin of ['Python', 'Cpp', 'SQL']) {
     new vm.Script(source(plugin, 'ConfigScript'));
     const context = vm.createContext({window: {}});
+    vm.runInContext(readFileSync(path.join(__dirname, '..', 'core', 'resources', 'plugins', 'plugintools.js'), 'utf8'), context);
     vm.runInContext(source(plugin), context);
     assert.equal(typeof context['initPlugin' + plugin], 'function');
-    const bind = context['bind' + plugin + 'Answer'];
+    const bind = (...args) => context.LeTToPluginClient.bindAnswer(plugin, ...args);
     const fixture = (value = '') => {
         const field = {value, isConnected: true};
         const parent = {getElementsByClassName: () => [field], parentElement: null};
@@ -104,6 +105,7 @@ test('SQL: only the latest dialog initializes after shared support finishes load
             querySelector() { fieldReads++; throw reachedCurrentDialog; }
         }
     });
+    vm.runInContext(readFileSync(path.join(__dirname, '..', 'core', 'resources', 'plugins', 'plugintools.js'), 'utf8'), context);
     vm.runInContext(source('SQL', 'ConfigScript'), context);
     const first = context.configPluginSQL('{}');
     const second = context.configPluginSQL('{}');

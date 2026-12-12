@@ -8,13 +8,14 @@ from unittest.mock import MagicMock, patch
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from app import main, cpp_execution_endpoints as cpp, code_execution_endpoints as common
+from core.static_resources import resource_path
 from app.static_resources import install_static_resources
 from app.dev_ui import install_dev_ui
 from shared.check_result import CheckResult
 from shared.jobe_wrapper import RunResult
 from shared.cpp_examples import EXAMPLE_NAMES, cpp_examples
 
-RESOURCES = Path(__file__).resolve().parents[1] / 'resources'
+RESOURCES = Path(__file__).resolve().parents[1] / 'plugins/programming/resources'
 
 
 class TestCppPlugin(unittest.TestCase):
@@ -33,7 +34,7 @@ class TestCppPlugin(unittest.TestCase):
                     f"plugins/{typ}/{typ}Script.js", f"plugins/{typ}/{typ}ConfigScript.js",
                 ])
                 for lib in info.javascriptLibrariesLocal:
-                    self.assertEqual(lib.js_code, (RESOURCES / lib.name).read_text(encoding="utf-8"))
+                    self.assertEqual(lib.js_code, resource_path(RESOURCES, lib.name).read_text(encoding="utf-8"))
             self.assertEqual(main.create_plugin('Cpp', '', '').CONFIG_JS, 'configPluginCpp')
 
     def test_language_and_service_base_survive_load_and_reload(self):
@@ -158,7 +159,7 @@ class TestCppPlugin(unittest.TestCase):
             self.assertEqual(response.status_code, 400)
 
     def test_plugin_scoring_uses_c_linkage_and_weighted_case_score(self):
-        with patch.object(main, 'check_catch2', return_value=CheckResult({'count': 2, 'failure_count': 1})) as check:
+        with patch('plugins.programming.cpp_plugin.check_catch2', return_value=CheckResult({'count': 2, 'failure_count': 1})) as check:
             result = main.PluginCpp('', '').score('answer', None, None, 6,
                                                  config=json.dumps({'language': 'c', 'validation': 'tests', 'cpuTime': 12}))
         self.assertEqual(result.punkteIst, 3)
@@ -177,7 +178,7 @@ class TestCppPlugin(unittest.TestCase):
                 self.assertEqual(response.json()['languages'], ['c'] * len(EXAMPLE_NAMES) + ['cpp'] * len(EXAMPLE_NAMES))
                 self.assertEqual(response.json()['count'], 2 * len(EXAMPLE_NAMES))
                 self.assertEqual(response.json()['output'], entry)
-                folder = RESOURCES.parent / 'examples/CPP' / EXAMPLE_NAMES[index]
+                folder = RESOURCES.parents[2] / 'examples/CPP' / EXAMPLE_NAMES[index]
                 self.assertEqual(entry['title'], folder.name)
                 template = folder / ('template.c' if language == 'c' else 'template.cpp')
                 if not template.exists():
@@ -259,7 +260,7 @@ TEST_CASE("fmt in student and teacher code") {
                     if config['title'] == 'dataset_numbers':
                         config['datasetVariables'] = [
                             {'name': 'a', 'value': 3}, {'name': 'n', 'value': 4}]
-                    folder = RESOURCES.parent / 'examples/CPP' / config['title']
+                    folder = RESOURCES.parents[2] / 'examples/CPP' / config['title']
                     answer = folder / ('answer.c' if language == 'c' else 'answer.cpp')
                     if not answer.exists():
                         answer = folder / 'answer.cpp'
@@ -296,7 +297,7 @@ TEST_CASE("fmt in student and teacher code") {
 
         for language in ('c', 'cpp'):
             config = cpp_examples(language)[EXAMPLE_NAMES.index('dataset_numbers')]
-            folder = RESOURCES.parent / 'examples/CPP/dataset_numbers'
+            folder = RESOURCES.parents[2] / 'examples/CPP/dataset_numbers'
             solution = (folder / ('answer.c' if language == 'c' else 'answer.cpp')).read_text(encoding='utf-8')
             self.assertNotIn('dataset.h', config['files'])
             self.assertEqual(config['datasetVariables'], [])

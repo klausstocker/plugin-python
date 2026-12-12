@@ -19,12 +19,12 @@ the relevant documentation was updated or what remains to be verified.
 Update the relevant documentation as part of the dependency change:
 
 - `DEPENDENCIES.md`: versions, runtime details, and upgrade instructions.
-- `resources/help/Environment.html`: exact verified runtime/compiler versions,
+- `plugins/programming/resources/help/Environment.html`: exact verified runtime/compiler versions,
   installed libraries, tools, and official documentation links, grouped by
   Python and C/C++.
-- `resources/help/Python.html` and `resources/help/Cpp.html`: affected version
+- `plugins/programming/resources/help/Python.html` and `plugins/programming/resources/help/Cpp.html`: affected version
   summaries and configuration guidance. Keep the environment section at the end.
-- `resources/formatting/README.md` and `README.md`: affected tool/runtime details.
+- `plugins/programming/resources/formatting/README.md` and `README.md`: affected tool/runtime details.
 
 Verify Jobe Python and GCC/G++ versions from the built or running Jobe image;
 do not infer exact native package versions from a Docker base tag. Date verified
