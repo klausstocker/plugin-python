@@ -813,7 +813,8 @@ Externe Open-API (wie Java `@RequestMapping("/pluginpython/api/open")`):
   - `PLUGIN_EXEC_REQUIRE_TOKEN` ist standardmäßig `true` (Prüfung ist damit standardmäßig aktiv).
 - Token-Quelle:
   - Das Service erzeugt beim Start automatisch ein neues `EXEC_TOKEN` (zufällig, pro Prozessstart neu).
-  - Die JavaScript-Clients laden das aktuelle Token beim Start über `/exectoken`. Es wird nicht in den Plugin-Daten gespeichert. Ohne Config-Secret ist es ein Schülertoken.
+  - Der gemeinsame REST-Client lädt das Token bei Bedarf über `/exectoken`. Parallele Aufrufe desselben Dialogs teilen die Token-Abfrage. Nach einem Fehlschlag kann die nächste Aktion erneut anfragen.
+  - Mit Config-Secret fragt der Lehrerdialog per POST an und sendet das Secret im Body. Dialoge ohne Secret fragen per GET an. Read-only-Ansichten fragen keinen Token an. Der Client hält das Token im Arbeitsspeicher des Dialogs.
 - Übergabe des Tokens:
   - Bevorzugt: `Authorization: Bearer <token>`
   - Alternativ: Header `X-Plugin-Token: <token>`

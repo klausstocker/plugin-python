@@ -23,7 +23,7 @@ function configPluginCpp(dtoString) {
     const configField = LeTToPluginClient.configField();
     const pluginTag = dto.tagName || "plugincpp";
     const serviceBase = LeTToPluginClient.serviceBase("/plugincpp", dto.pluginDto?.serviceBase, dto.serviceBase, dtoParams.serviceBase);
-    const pluginTokenPromise = LeTToPluginClient.requestToken(serviceBase, CPP_CONFIG_TEACHER_SECRET);
+    const rest = LeTToPluginClient.createRestClient(serviceBase, {teacherSecret: CPP_CONFIG_TEACHER_SECRET});
 
     const ids = {
         rootClass: "pluginCppConfigForm",
@@ -950,7 +950,7 @@ function configPluginCpp(dtoString) {
                         let blob;
                         if (info.storedName) {
                             const response = await fetch(`${serviceBase}/files/download/${encodeURIComponent(info.storedName)}`, {
-                                headers: await LeTToPluginClient.authorization(pluginTokenPromise),
+                                headers: await rest.authorization(),
                                 credentials: "include"
                             });
                             if (!response.ok) throw new Error(`File download failed (HTTP ${response.status})`);
@@ -992,7 +992,7 @@ function configPluginCpp(dtoString) {
         formData.append("file", file);
         const response = await fetch(serviceBase + "/files/upload", {
             method: "POST",
-            headers: await LeTToPluginClient.authorization(pluginTokenPromise),
+            headers: await rest.authorization(),
             credentials: "include",
             body: formData
         });
@@ -1019,7 +1019,7 @@ function configPluginCpp(dtoString) {
         try {
             const response = await fetch(serviceBase + "/buildhash", {
                 method: "GET",
-                headers: await LeTToPluginClient.authorization(pluginTokenPromise),
+                headers: await rest.authorization(),
                 credentials: "include"
             });
             if (!response.ok) throw new Error("Build hash request failed");
@@ -1125,11 +1125,9 @@ function configPluginCpp(dtoString) {
             refreshFormat = bindFormatButton({
                 button, output,
                 requestFormat: async (code, filename) => {
-                    const response = await fetch(`${serviceBase}/format`, {
-                        method: "POST", headers: await buildHeaders(), credentials: "include",
-                        body: JSON.stringify({ code, filename, questionConfigDto: { formatterConfig: state.formatterConfig || "" } })
+                    const data = await rest.postJson("/format", {
+                        code, filename, questionConfigDto: { formatterConfig: state.formatterConfig || "" }
                     });
-                    const data = await LeTToPluginClient.readTeacherResponse(response);
                     if (typeof data.code !== "string") throw new Error("Formatter returned no code");
                     return data.code;
                 },
@@ -1263,13 +1261,7 @@ function configPluginCpp(dtoString) {
 
     async function requestExample(index) {
         try {
-            const response = await fetch(serviceBase + "/example", {
-                method: "POST",
-                headers: await buildHeaders(),
-                credentials: "include",
-                body: JSON.stringify({ index: index, questionConfigDto: buildQuestionConfigDtoPayload() })
-            });
-            return await LeTToPluginClient.readTeacherResponse(response);
+            return await rest.postJson("/example", { index, questionConfigDto: buildQuestionConfigDtoPayload() });
         } catch (error) {
             document.getElementById(ids.outputId).textContent = "Error loading example: " + error.message;
             return null;
@@ -1336,13 +1328,7 @@ function configPluginCpp(dtoString) {
             try {
                 const payload = bodyBuilder();
                 cpuTime = parseCpuTimeValue(payload && payload.questionConfigDto && payload.questionConfigDto.cpuTime);
-                const response = await fetch(serviceBase + endpoint, {
-                    method: "POST",
-                    headers: await buildHeaders(),
-                    credentials: "include",
-                    body: JSON.stringify(payload)
-                });
-                const data = await LeTToPluginClient.readTeacherResponse(response);
+                const data = await rest.postJson(endpoint, payload);
                 const responseText = data && data.output ? data.output : JSON.stringify(data);
                 const limitExceeded = /Error while running code: Time limit exceeded/.test(responseText);
                 outputEl.textContent = showTiming ? `${responseText}\n\n${timingText(limitExceeded)}` : responseText;
@@ -1448,12 +1434,5 @@ function configPluginCpp(dtoString) {
             .replace(/"/g, "&quot;")
             .replace(/</g, "&lt;")
             .replace(/>/g, "&gt;");
-    }
-
-
-
-
-    async function buildHeaders() {
-        return { "Content-Type": "application/json", ...(await LeTToPluginClient.authorization(pluginTokenPromise)) };
     }
 }

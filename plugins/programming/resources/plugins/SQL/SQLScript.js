@@ -40,28 +40,6 @@ var SQLPluginUI = window.SQLPluginUI || (window.SQLPluginUI = (() => {
         }
         return [];
     }
-    function client(service, teacherSecret = '') {
-        let token;
-        async function request(path, body) {
-            try {
-                if (!token) {
-                    const response = await fetch(service + '/exectoken', teacherSecret
-                        ? {method: 'POST', credentials: 'include', headers: {'Content-Type': 'application/json'},
-                            body: JSON.stringify({secret: teacherSecret})}
-                        : {credentials: 'include'});
-                    if (!response.ok) throw new Error('Die Ausführung ist derzeit nicht möglich. Bitte später erneut versuchen.');
-                    token = (await response.json()).token;
-                }
-                const response = await fetch(service + path, {method: 'POST', credentials: 'include',
-                    headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + token}, body: JSON.stringify(body)});
-                return await LeTToPluginClient.readExecutionResponse(response);
-            } catch (error) {
-                if (error.publicMessage) throw error;
-                throw new Error('Die Ausführung ist derzeit nicht möglich. Bitte später erneut versuchen.');
-            }
-        }
-        return request;
-    }
     function styles() {
         if (document.getElementById('sql-plugin-style')) return;
         const style = document.createElement('style');
@@ -244,7 +222,7 @@ var SQLPluginUI = window.SQLPluginUI || (window.SQLPluginUI = (() => {
                 }});
         } catch (error) { button.title = 'Die Formatierung ist derzeit nicht verfügbar.'; }
     }
-    return {decode, base, client, theme, editor, bindFormatting, datasetVariables};
+    return {decode, base, theme, editor, bindFormatting, datasetVariables};
 })());
 
 
@@ -255,7 +233,7 @@ function initPluginSQL(dtoString, active) {
     if (!container) return;
     const config = SQLPluginUI.decode(dto);
     const service = SQLPluginUI.base(dto);
-    const request = SQLPluginUI.client(service);
+    const {postJson: request} = LeTToPluginClient.createRestClient(service, {active: Boolean(active)});
     const defaultMain = config.indication ?? '-- Write your SQL here\n';
     const answer = LeTToPluginClient.bindAnswer("SQL", container, dto.tagName, defaultMain, active);
     const initial = answer.initial;

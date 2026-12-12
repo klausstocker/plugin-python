@@ -21,7 +21,7 @@ function initPluginCpp(dtoString, active) {
         active: !!active,
         serviceBase: LeTToPluginClient.serviceBase("/plugincpp", dto.pluginDto?.serviceBase, dto.serviceBase, dtoParams.serviceBase)
     };
-    const pluginTokenPromise = plugin.active ? LeTToPluginClient.requestToken(plugin.serviceBase) : Promise.resolve("");
+    const rest = LeTToPluginClient.createRestClient(plugin.serviceBase, {active: Boolean(plugin.active)});
 
     const rootClass = `codeRunner_${plugin.name}`;
     const mainEditorId = `editor_${plugin.name}`;
@@ -354,11 +354,9 @@ Server build: loading...">?</span>
                 button,
                 output: document.getElementById(outputId),
                 requestFormat: async (code, filename) => {
-                    const response = await fetch(`${plugin.serviceBase}/format`, {
-                        method: "POST", headers: await buildHeaders(), credentials: "include",
-                        body: JSON.stringify({ code, filename, questionConfigDto: { formatterConfig: dtoData.formatterConfig || "" } })
+                    const data = await rest.postJson("/format", {
+                        code, filename, questionConfigDto: { formatterConfig: dtoData.formatterConfig || "" }
                     });
-                    const data = await LeTToPluginClient.readExecutionResponse(response);
                     if (typeof data.code !== "string") throw new Error("Die Formatierung ist derzeit nicht möglich.");
                     return data.code;
                 },
@@ -427,7 +425,7 @@ Server build: loading...`;
         try {
             const response = await fetch(plugin.serviceBase + "/buildhash", {
                 method: "GET",
-                headers: await LeTToPluginClient.authorization(pluginTokenPromise),
+                headers: await rest.authorization(),
                 credentials: "include"
             });
             if (!response.ok) throw new Error("Build hash request failed");
@@ -552,13 +550,7 @@ Server build: unavailable`;
             btn.disabled = true;
             btn.textContent = "Working...";
             try {
-                const res = await fetch(plugin.serviceBase + endpoint, {
-                    method: "POST",
-                    headers: await buildHeaders(),
-                    credentials: "include",
-                    body: JSON.stringify(payload)
-                });
-                const data = await LeTToPluginClient.readExecutionResponse(res);
+                const data = await rest.postJson(endpoint, payload);
                 targetEl.textContent = typeof data.output === "string" ? data.output : "Die Ausführung ist derzeit nicht möglich. Bitte später erneut versuchen.";
                 if (data.location) {
                     const message = targetEl.firstChild;
@@ -592,12 +584,5 @@ Server build: unavailable`;
             .replace(/"/g, "&quot;")
             .replace(/</g, "&lt;")
             .replace(/>/g, "&gt;");
-    }
-
-
-
-
-    async function buildHeaders() {
-        return { "Content-Type": "application/json", ...(await LeTToPluginClient.authorization(pluginTokenPromise)) };
     }
 }

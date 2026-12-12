@@ -157,6 +157,10 @@ Removed plugin roots unsubscribe. Light is the default if LeTTo or the theme
 scripts are absent or the environment helpers fail. No browser CDN is required
 for these files. Ace and execution runtime versions are unchanged.
 
+The shared REST client in this file handles JSON requests and execution-token
+lookup for Python, C++, and SQL. Update the client alongside its Node unit tests
+when changing token handling or REST response parsing.
+
 To update the copy, record its source revision/license and checksum, recheck
 these two helper APIs and listener cleanup, run the JavaScript unit tests and
 resource/registration tests, rebuild the plugin image, and refresh LeTTo's plugin

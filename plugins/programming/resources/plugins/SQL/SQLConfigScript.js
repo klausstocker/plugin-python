@@ -8,7 +8,9 @@ async function configPluginSQL(dtoString) {
     container._sqlConfigOwner = owner;
     // LeTTo can invoke the configuration script without loading the student script.
     if (!window.SQLPluginUI) {
-        const service = (dto.serviceBase || dto.params?.serviceBase || dto.pluginDto?.params?.serviceBase || '/pluginsql').replace(/\/$/, '');
+        const service = LeTToPluginClient.serviceBase(
+            '/pluginsql', dto.serviceBase, dto.params?.serviceBase, dto.pluginDto?.params?.serviceBase
+        );
         try {
             if (!window.sqlPluginSupportPromise) {
                 window.sqlPluginSupportPromise = new Promise((resolve, reject) => {
@@ -40,7 +42,7 @@ async function configPluginSQL(dtoString) {
     const datasetVariables = SQLPluginUI.datasetVariables(dto.params, dto.pluginDto?.params, dto.q, dto,
         jsonData.q, jsonData, dto.questionConfigDto, config);
     const service = SQLPluginUI.base(dto);
-    const request = SQLPluginUI.client(service, SQL_CONFIG_TEACHER_SECRET);
+    const {postJson: request} = LeTToPluginClient.createRestClient(service, {teacherSecret: SQL_CONFIG_TEACHER_SECRET});
     const root = document.createElement('div');
     root.className = 'sql-plugin sql-config';
     root.innerHTML = `<div class="sql-config-main"><div class="sql-editor-tabs" role="tablist" aria-label="Question code">

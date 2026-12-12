@@ -382,6 +382,8 @@ function lettoOnUmgebung(callback) {
 
 // Shared client functions for the LeTTo programming editors.
 var LeTToPluginClient = (() => {
+    const EXECUTION_ERROR = "Die Ausführung ist derzeit nicht möglich. Bitte später erneut versuchen.";
+
     function decodeJsonData(dto) {
         if (!dto?.jsonData) return {};
         try {
@@ -433,22 +435,50 @@ var LeTToPluginClient = (() => {
 
     async function requestToken(service, teacherSecret) {
         try {
-            const options = teacherSecret === undefined
-                ? {method: "GET", credentials: "include"}
-                : {method: "POST", credentials: "include", headers: {"Content-Type": "application/json"},
-                    body: JSON.stringify({secret: teacherSecret})};
+            const options = teacherSecret
+                ? {method: "POST", credentials: "include", headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify({secret: teacherSecret})}
+                : {method: "GET", credentials: "include"};
             const response = await fetch(service + "/exectoken", options);
             if (!response.ok) return "";
             const body = await response.json();
-            return body && body.token ? String(body.token) : "";
+            return typeof body?.token === "string" ? body.token : "";
         } catch (_) {
             return "";
         }
     }
 
-    async function authorization(tokenPromise) {
-        const token = await tokenPromise;
-        return token ? {Authorization: "Bearer " + token} : {};
+    function createRestClient(service, {active = true, teacherSecret} = {}) {
+        let tokenRequest;
+        const readResponse = teacherSecret === undefined ? readExecutionResponse : readTeacherResponse;
+
+        async function authorization() {
+            if (!active) return {};
+            tokenRequest ??= requestToken(service, teacherSecret).then(token => {
+                if (!token) tokenRequest = undefined;
+                return token;
+            });
+            const token = await tokenRequest;
+            return token ? {Authorization: "Bearer " + token} : {};
+        }
+
+        async function postJson(path, body) {
+            if (!active) throw new Error(EXECUTION_ERROR);
+            try {
+                const response = await fetch(service + path, {
+                    method: "POST",
+                    credentials: "include",
+                    headers: {"Content-Type": "application/json", ...await authorization()},
+                    body: JSON.stringify(body)
+                });
+                return await readResponse(response);
+            } catch (error) {
+                if (teacherSecret !== undefined || error?.publicMessage) throw error;
+                throw new Error(EXECUTION_ERROR);
+            }
+        }
+
+        return {authorization, postJson};
     }
 
     function bindAnswer(type, container, tagName, defaultCode, active) {
@@ -487,11 +517,11 @@ var LeTToPluginClient = (() => {
         try {
             data = JSON.parse(text);
         } catch (_) {
-            throw new Error("Die Ausführung ist derzeit nicht möglich. Bitte später erneut versuchen.");
+            throw new Error(EXECUTION_ERROR);
         }
-        if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Die Ausführung ist derzeit nicht möglich. Bitte später erneut versuchen.");
+        if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error(EXECUTION_ERROR);
         if (!response.ok) {
-            const error = new Error(typeof data.output === "string" ? data.output : "Die Ausführung ist derzeit nicht möglich. Bitte später erneut versuchen.");
+            const error = new Error(typeof data.output === "string" ? data.output : EXECUTION_ERROR);
             error.publicMessage = error.message;
             throw error;
         }
@@ -508,12 +538,13 @@ var LeTToPluginClient = (() => {
             throw new Error(`HTTP ${response.status} from ${response.url}: expected JSON, received ${response.headers.get("content-type") || "an unknown content type"}. ${text.replace(/\s+/g, " ").slice(0, 160)}`);
         }
         if (!response.ok) {
-            throw new Error(`HTTP ${response.status} from ${response.url}: ${data.output || data.detail || data.error || JSON.stringify(data)}`);
+            const detail = data?.output || data?.detail || data?.error || data;
+            const message = typeof detail === "string" ? detail : JSON.stringify(detail);
+            throw new Error(`HTTP ${response.status} from ${response.url}: ${message}`);
         }
         return data;
     }
 
     return {decodeJsonData, serviceBase, namedDatasetVariables, parseJsonValue, datasetValue,
-        datasetTextUnit, datasetUnitFromZe, configField, bindAnswer, requestToken, authorization,
-        readExecutionResponse, readTeacherResponse};
+        datasetTextUnit, datasetUnitFromZe, configField, bindAnswer, createRestClient};
 })();
