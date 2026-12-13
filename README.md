@@ -328,8 +328,9 @@ ARM64 but does not publish multi-platform manifests.
 
 Circuit is an independent LeTTo plugin built on the shared Core. It uses an
 SVG editor with locally bundled JointJS and grades in Python. Its palette
-includes resistors, capacitors, inductors, diodes, NPN and PNP transistors,
-thyristor-style controlled current valves, voltage sources and ground.
+includes resistors, potentiometers, capacitors, inductors, diodes, Zener diodes,
+NPN and PNP transistors, operational amplifiers, thyristor-style controlled
+current valves, voltage and current sources, and ground.
 Teachers configure the palette, starter circuit, reference circuit, weights and
 tolerances. Students wire terminals and junctions, enter values in SI units, and
 can undo or redo edits. A saved submission can also be rendered read-only.
@@ -367,8 +368,11 @@ The student page also supports `?readonly=true`. These pages use local resources
 - Validated wires define nets. Ground symbols share a global reference.
   Crossing wires connect only through an explicit junction. Resistor,
   capacitor and inductor terminals are interchangeable. The terminals on diodes,
-  voltage sources, transistors and current valves have distinct roles. Current
+  Zener diodes, voltage and current sources, transistors and current valves have distinct roles.
+  Potentiometer ends are interchangeable, and port `w` is the wiper. Current
   valves store anode, cathode and gate as ports `a`, `b` and `g`, respectively.
+  Operational amplifiers distinguish both inputs, the output and both supply rails,
+  and support direct output-to-input feedback.
   An electrical match ignores IDs, layout,
   wire routing and subdivisions of the same net.
 - The default relative weights for inventory, topology and values are 2, 5 and 3.

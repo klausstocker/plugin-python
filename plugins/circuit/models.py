@@ -6,19 +6,21 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 Kind = Literal[
-    "resistor", "capacitor", "inductor", "diode",
-    "transistor_npn", "transistor_pnp", "valve", "voltage", "ground",
+    "resistor", "potentiometer", "capacitor", "inductor", "diode", "zener",
+    "transistor_npn", "transistor_pnp", "opamp", "valve", "voltage", "current", "ground",
 ]
-Port = Literal["a", "b", "c", "e", "g"]
+Port = Literal["a", "b", "c", "e", "g", "w", "in_plus", "in_minus", "out", "v_plus", "v_minus"]
 KINDS = get_args(Kind)
 PORTS = dict.fromkeys(KINDS, ("a", "b")) | {
     "ground": ("a",),
+    "potentiometer": ("a", "b", "w"),
     "transistor_npn": ("b", "c", "e"),
     "transistor_pnp": ("b", "c", "e"),
+    "opamp": ("in_plus", "in_minus", "out", "v_plus", "v_minus"),
     "valve": ("a", "b", "g"),
 }
-POLARIZED = {"diode", "voltage", "transistor_npn", "transistor_pnp", "valve"}
-VALUE_KINDS = {"resistor", "capacitor", "inductor", "voltage"}
+POLARIZED = {"diode", "zener", "voltage", "current", "transistor_npn", "transistor_pnp", "opamp", "valve"}
+VALUE_KINDS = {"resistor", "potentiometer", "capacitor", "inductor", "zener", "voltage", "current"}
 
 Id = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,48}$")]
 Coordinate = Annotated[int, Field(ge=0, le=5000)]

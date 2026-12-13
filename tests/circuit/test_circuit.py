@@ -140,6 +140,89 @@ class EvaluationTest(unittest.TestCase):
         values_disabled["rules"]["weights"] = {"components": 0, "topology": 1, "values": 0}
         self.assertEqual(self.score(actual, values_disabled).punkteIst, 10)
 
+    def test_current_source_value_and_direction(self):
+        teacher = config()
+        teacher["public"]["allowed"].append("current")
+        teacher["solution"]["topology"]["components"][0].update(kind="current", value=0.02)
+        actual = copy.deepcopy(teacher["solution"])
+        self.assertEqual(self.score(actual, teacher).punkteIst, 10)
+
+        source = actual["topology"]["components"][0]
+        source["value"] = 0.03
+        self.assertEqual(self.score(actual, teacher).punkteIst, 7)
+        source["value"] = 0.02
+        for wire_doc in actual["topology"]["wires"]:
+            endpoint = wire_doc["start"]
+            if endpoint["id"] == "source":
+                endpoint["port"] = {"a": "b", "b": "a"}[endpoint["port"]]
+        self.assertEqual(self.score(actual, teacher).punkteIst, 2)
+
+    def test_opamp_feedback_and_supply_terminals(self):
+        teacher = config()
+        teacher["public"]["allowed"] = ["opamp", "voltage", "ground"]
+        teacher["solution"] = {"version": 1, "topology": {
+            "components": [
+                {"id": "amp", "kind": "opamp"},
+                {"id": "positive", "kind": "voltage", "value": 12},
+                {"id": "negative", "kind": "voltage", "value": 12},
+                {"id": "ground", "kind": "ground"},
+            ],
+            "wires": [
+                wire(1, ("amp", "out"), ("amp", "in_minus")),
+                wire(2, ("positive", "a"), ("amp", "v_plus")),
+                wire(3, ("negative", "b"), ("amp", "v_minus")),
+                wire(4, ("positive", "b"), ("ground", "a")),
+                wire(5, ("negative", "a"), ("ground", "a")),
+            ],
+        }}
+        actual = copy.deepcopy(teacher["solution"])
+        self.assertEqual(self.score(actual, teacher).punkteIst, 10)
+
+        wires = actual["topology"]["wires"]
+        wires[0]["end"]["port"] = "in_plus"
+        self.assertEqual(self.score(actual, teacher).punkteIst, 2)
+        wires[0]["end"]["port"] = "in_minus"
+        wires[1]["end"]["port"], wires[2]["end"]["port"] = "v_minus", "v_plus"
+        self.assertEqual(self.score(actual, teacher).punkteIst, 2)
+        wires.append(wire(6, ("amp", "v_plus"), ("amp", "v_minus")))
+        score = self.score(actual, teacher)
+        self.assertIn("kurzgeschlossen", score.feedback)
+
+    def test_potentiometer_and_zener_terminals(self):
+        teacher = config()
+        teacher["public"]["allowed"] = ["potentiometer", "zener", "voltage", "ground"]
+        teacher["solution"] = {"version": 1, "topology": {
+            "components": [
+                {"id": "pot", "kind": "potentiometer", "value": 1000},
+                {"id": "zener", "kind": "zener", "value": 5.1},
+                {"id": "source", "kind": "voltage", "value": 9},
+                {"id": "ground", "kind": "ground"},
+            ],
+            "wires": [
+                wire(1, ("source", "a"), ("pot", "a")),
+                wire(2, ("pot", "b"), ("ground", "a")),
+                wire(3, ("pot", "w"), ("zener", "b")),
+                wire(4, ("zener", "a"), ("ground", "a")),
+                wire(5, ("source", "b"), ("ground", "a")),
+            ],
+        }}
+        actual = copy.deepcopy(teacher["solution"])
+        wires = actual["topology"]["wires"]
+        wires[0]["end"]["port"], wires[1]["start"]["port"] = "b", "a"
+        self.assertEqual(self.score(actual, teacher).punkteIst, 10)
+
+        wires[1]["start"]["port"], wires[2]["start"]["port"] = "w", "a"
+        self.assertEqual(self.score(actual, teacher).punkteIst, 2)
+
+        actual = copy.deepcopy(teacher["solution"])
+        wires = actual["topology"]["wires"]
+        wires[2]["end"]["port"], wires[3]["start"]["port"] = "a", "b"
+        self.assertEqual(self.score(actual, teacher).punkteIst, 2)
+
+        rheostat = teacher["solution"]
+        rheostat["topology"]["wires"].append(wire(6, ("pot", "w"), ("pot", "a")))
+        self.assertEqual(self.score(rheostat, teacher).punkteIst, 10)
+
     def test_values_can_match_a_different_isomorphism(self):
         reference = circuit()
         reference["topology"]["components"].append({"id": "parallel", "kind": "resistor", "value": 2200})

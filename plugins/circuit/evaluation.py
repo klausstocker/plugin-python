@@ -45,17 +45,25 @@ def electrical_graph(circuit: Circuit) -> tuple[nx.Graph, bool]:
         device = ("device", component.id)
         graph.add_node(device, role=component.kind, value=component.value)
         device_nets = set()
-        for port in PORTS[component.kind]:
+        ports = PORTS[component.kind]
+        for port in ports:
             endpoint = (component.id, port)
             net = ("net", nets[endpoint])
             terminal = ("terminal", endpoint)
             if net not in graph:
                 graph.add_node(net, role="net")
-            graph.add_node(terminal, role=f"terminal:{port}" if component.kind in POLARIZED else "terminal")
+            distinct = component.kind in POLARIZED or (component.kind == "potentiometer" and port == "w")
+            graph.add_node(terminal, role=f"terminal:{port}" if distinct else "terminal")
             graph.add_edge(device, terminal)
             graph.add_edge(terminal, net)
             device_nets.add(net)
-        shorted |= len(device_nets) < len(PORTS[component.kind])
+        if component.kind == "opamp":
+            # The output can share a net with an input for direct feedback.
+            shorted |= nets[(component.id, "v_plus")] == nets[(component.id, "v_minus")]
+        else:
+            # A potentiometer can be wired as a rheostat by joining the wiper to an end.
+            minimum_nets = 2 if component.kind == "potentiometer" else len(ports)
+            shorted |= len(device_nets) < minimum_nets
     return graph, shorted
 
 

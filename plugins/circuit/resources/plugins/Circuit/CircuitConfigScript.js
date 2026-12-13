@@ -9,7 +9,8 @@ function configPluginCircuit(dtoString) {
     const parse = client.parseJsonValue;
     const fromField = parse(field.value);
     const original = fromField?.version ? fromField : parse(dto.config || dto.params?.config) || {};
-    const allowed = new Set(original.public?.allowed || Object.keys(kinds));
+    const availableKinds = Object.keys(kinds);
+    const allowed = new Set(original.public?.allowed || availableKinds);
     const diagrams = {
         starter: read(original.public?.starter) || empty(),
         solution: read(original.solution) || empty(),
@@ -27,7 +28,7 @@ function configPluginCircuit(dtoString) {
     const help = node("details", {className: "config-help circuit-config-help", open: true});
     const tips = node("ul");
     for (const tip of [
-        "Wählen Sie die erlaubten Bauteile aus. Die Startschaltung ist die Vorlage für die Lernenden. Zeichnen Sie die richtige Schaltung unter „Musterlösung“.",
+        "Zeichnen Sie die richtige Schaltung unter „Musterlösung“. Bauteiltypen aus der Musterlösung oder Startschaltung sind automatisch erlaubt. In der Liste können Sie weitere Typen für Lernende freigeben.",
         "Wählen Sie ein Symbol aus der Bauteilbibliothek rechts und klicken Sie ins Raster. Nach dem Klick auf den ersten Anschluss folgt eine gestrichelte Vorschau dem Mauszeiger. Klicken Sie auf den Zielanschluss, ins Raster für einen Knickpunkt oder auf eine Leitung für einen Abzweig.",
         "Neue Leitungen verlaufen rechtwinklig. Halten Sie beim Klick auf das Ziel Strg (auf dem Mac ⌘) gedrückt, um schräge Segmente zuzulassen.",
         "Wählen Sie ein Symbol aus. Strg+R dreht es um 90°, Strg+E spiegelt es. Auf dem Mac verwenden Sie ⌘.",
@@ -46,16 +47,19 @@ function configPluginCircuit(dtoString) {
     palette.append(node("legend", {textContent: "Erlaubte Bauteile"}));
     const choices = node("div", {className: "circuit-symbol-list"});
     palette.append(choices);
+    const checkboxes = new Map();
     for (const [kind, {label, path}] of Object.entries(kinds)) {
         const option = node("input", {type: "checkbox", checked: allowed.has(kind)});
         const wrapper = node("label");
         wrapper.append(option, symbolPreview(path), label);
         choices.append(wrapper);
+        checkboxes.set(kind, option);
         option.addEventListener("change", () => {
+            if (option.disabled) return;
             if (option.checked) allowed.add(kind);
             else allowed.delete(kind);
             save();
-            for (const editor of Object.values(editors)) editor.controller?.setAllowed([...allowed]);
+            editors.starter.controller?.setAllowed([...allowed]);
         });
     }
 
@@ -98,10 +102,12 @@ function configPluginCircuit(dtoString) {
         const element = node("div");
         panel.append(element);
         const editor = editors[key] = {element};
-        openEditor(element, service, structuredClone(diagram), [...allowed], true, current => {
+        const editorKinds = key === "solution" ? availableKinds : [...allowed];
+        openEditor(element, service, structuredClone(diagram), editorKinds, true, current => {
             diagrams[key] = current;
             save();
         }).then(controller => {
+            if (key !== "starter") return;
             editor.controller = controller;
             controller?.setAllowed([...allowed]);
         });
@@ -116,7 +122,23 @@ function configPluginCircuit(dtoString) {
         }
     }
 
+    function syncRequiredKinds() {
+        const starterKinds = new Set(diagrams.starter.topology.components.map(part => part.kind));
+        const solutionKinds = new Set(diagrams.solution.topology.components.map(part => part.kind));
+        const previousSize = allowed.size;
+        for (const [kind, option] of checkboxes) {
+            const reason = solutionKinds.has(kind) ? "Bauteiltyp wird in der Musterlösung verwendet."
+                : starterKinds.has(kind) ? "Bauteiltyp wird in der Startschaltung verwendet." : "";
+            if (reason) allowed.add(kind);
+            option.checked = allowed.has(kind);
+            option.disabled = Boolean(reason);
+            option.parentElement.title = reason;
+        }
+        if (allowed.size !== previousSize) editors.starter.controller?.setAllowed([...allowed]);
+    }
+
     function save() {
+        syncRequiredKinds();
         const inputs = [relativeInput, absoluteInput, partsInput, topologyInput, valuesInput];
         if (inputs.some(input => !input.validity.valid)) {
             status.textContent = "Toleranzen und Gewichte müssen gültige Zahlen sein.";

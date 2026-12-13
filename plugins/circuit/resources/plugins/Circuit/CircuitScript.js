@@ -2,19 +2,40 @@ var LeTToCircuit = (() => {
     const grid = 10;
     const symbolWidth = 60;
     const twoPorts = [["a", 0, 20], ["b", symbolWidth, 20]];
-    const diodePath = "M0 20H18 M18 8L40 20L18 32Z M40 8V32 M40 20H60";
+    const resistorPath = "M0 20H15 M15 12H45V28H15Z M45 20H60";
+    const diodeBody = "M0 20H18 M18 8L40 20L18 32Z M40 20H60";
+    const diodePath = diodeBody + " M40 8V32";
+    const sourcePath = "M0 20H14 M46 20H60 M14 20a16 16 0 1 0 32 0a16 16 0 1 0 -32 0";
     const transistorPorts = [["b", 0, 20], ["c", 50, 0], ["e", 50, 40]];
     const transistorPath = "M0 20H24 M24 8V32 M24 16L50 5V0 M24 24L50 35V40";
     const junction = {label: "Knoten", path: "M7 20H26 M34 20H53 M30 4V16 M30 16a4 4 0 1 0 0 8a4 4 0 1 0 0-8"};
     const kinds = {
-        resistor: {label: "Widerstand", unit: "Ω", path: "M0 20H15 M15 12H45V28H15Z M45 20H60", value: 1000},
+        resistor: {label: "Widerstand", unit: "Ω", path: resistorPath, value: 1000},
+        potentiometer: {label: "Potentiometer", unit: "Ω",
+            path: resistorPath + " M30 0V12 M26 7L30 12L34 7", value: 1000,
+            ports: [...twoPorts, ["w", 30, 0]],
+            portLabels: {a: "Endanschluss A", b: "Endanschluss B", w: "Schleifer"}},
         capacitor: {label: "Kondensator", unit: "F", path: "M0 20H26 M26 7V33 M34 7V33 M34 20H60", value: 0.000001},
         inductor: {label: "Spule", unit: "H", path: "M0 20H10 A5 7 0 0 1 20 20 A5 7 0 0 1 30 20 A5 7 0 0 1 40 20 A5 7 0 0 1 50 20 H60", value: 0.001},
         diode: {label: "Diode", path: diodePath},
+        zener: {label: "Zenerdiode", unit: "V", path: diodeBody + " M35 8H40V32H45", value: 5.1,
+            portLabels: {a: "Anode", b: "Kathode"}},
         transistor_npn: {label: "NPN-Transistor", path: transistorPath + " M37 33L44 32L40 26", ports: transistorPorts},
         transistor_pnp: {label: "PNP-Transistor", path: transistorPath + " M38 25L31 27L35 33", ports: transistorPorts},
+        opamp: {
+            label: "Operationsverstärker",
+            path: "M16 3L50 20L16 37Z M0 10H16 M0 30H16 M50 20H60 M30 0V10 M30 30V40"
+                + " M19 10H25 M22 7V13 M19 30H25 M34 5H40 M37 2V8 M34 35H40",
+            ports: [["in_plus", 0, 10], ["in_minus", 0, 30], ["out", symbolWidth, 20],
+                ["v_plus", 30, 0], ["v_minus", 30, 40]],
+            portLabels: {in_plus: "Nichtinvertierender Eingang (+)", in_minus: "Invertierender Eingang (−)",
+                out: "Ausgang", v_plus: "Positive Versorgung (V+)", v_minus: "Negative Versorgung (V−)"},
+        },
         valve: {label: "Stromventil", path: diodePath + " M34.5 23L40 32V40", ports: [...twoPorts, ["g", 40, 40]]},
-        voltage: {label: "Spannungsquelle", unit: "V", path: "M0 20H14 M46 20H60 M14 20a16 16 0 1 0 32 0a16 16 0 1 0 -32 0 M18 20H26 M22 16V24 M34 20H42", value: 5},
+        voltage: {label: "Spannungsquelle", unit: "V", path: sourcePath + " M14 20H46", value: 5,
+            portLabels: {a: "Pluspol", b: "Minuspol"}},
+        current: {label: "Stromquelle", unit: "A", path: sourcePath + " M30 4V36", value: 1,
+            portLabels: {a: "Stromausgang", b: "Stromeingang"}},
         ground: {label: "Masse", path: "M30 0V15 M17 15H43 M21 21H39 M26 27H34", ports: [["a", 30, 0]]},
     };
 
@@ -105,7 +126,10 @@ var LeTToCircuit = (() => {
             .letto-circuit .circuit-symbol-list label {
                 display: flex; align-items: center; gap: 8px; padding: 3px 6px; cursor: pointer;
             }
-            .letto-circuit .circuit-symbol-list label:hover { background: var(--circuit-selected); }
+            .letto-circuit .circuit-symbol-list label:has(input:disabled) {
+                color: var(--circuit-muted); cursor: default;
+            }
+            .letto-circuit .circuit-symbol-list label:has(input:enabled):hover { background: var(--circuit-selected); }
             .letto-circuit .circuit-symbol-preview {
                 width: 42px; height: 28px; flex: none; fill: none; stroke: currentColor; stroke-width: 2;
             }
@@ -218,6 +242,7 @@ var LeTToCircuit = (() => {
         const redoStack = [];
         const id = () => "c" + Array.from(crypto.getRandomValues(new Uint32Array(2)), n => n.toString(36)).join("-");
         const same = (a, b) => a.id === b.id && a.port === b.port;
+        const portKey = (id, port) => `${id}:${port}`;
         const point = (x, y, step = grid) => ({
             x: Math.max(0, Math.min(5000, Math.round(x / step) * step)),
             y: Math.max(0, Math.min(5000, Math.round(y / step) * step)),
@@ -333,7 +358,7 @@ var LeTToCircuit = (() => {
             updateWirePreview();
         }
 
-        function addPart(part, index) {
+        function addPart(part, index, connectedPorts) {
             if (!Object.hasOwn(kinds, part.kind)) return;
             const data = kinds[part.kind];
             const pos = diagram.layout.components[part.id] || {x: 40 + (index % 6) * 90, y: 40 + Math.floor(index / 6) * 70};
@@ -351,8 +376,11 @@ var LeTToCircuit = (() => {
                 ports: {
                     groups: Object.fromEntries(ports.map(([key, x, y]) => [key, {
                         position: {name: "absolute", args: {x: pos.mirrored ? symbolWidth - x : x, y}},
-                        markup: [{tagName: "circle", selector: "dot"}],
-                        attrs: {dot: {r: 5, fill: "var(--circuit-bg)", stroke, strokeWidth: 1.5, cursor: editable ? "crosshair" : "default"}},
+                        markup: [{tagName: "circle", selector: "dot", children: data.portLabels
+                            ? [{tagName: "title", textContent: data.portLabels[key]}] : []}],
+                        attrs: {dot: {r: 5, fill: "var(--circuit-bg)", stroke, strokeWidth: 1.5,
+                            opacity: connectedPorts.has(portKey(part.id, key)) ? 0 : 1,
+                            pointerEvents: "all", cursor: editable ? "crosshair" : "default"}},
                     }])),
                     items: ports.map(([key]) => ({id: key, group: key})),
                 },
@@ -446,7 +474,9 @@ var LeTToCircuit = (() => {
         function draw() {
             preview = null;
             graph.clear();
-            diagram.topology.components.forEach(addPart);
+            const connectedPorts = new Set(diagram.topology.wires.flatMap(({start, end}) =>
+                [portKey(start.id, start.port), portKey(end.id, end.port)]));
+            diagram.topology.components.forEach((part, index) => addPart(part, index, connectedPorts));
             diagram.topology.junctions.forEach(addJunction);
             diagram.topology.wires.forEach(addWire);
             resize();
