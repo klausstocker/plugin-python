@@ -394,20 +394,34 @@ On Windows use `build.bat circuit --no-push`. The image name is
 `proxy/plugincircuit.conf` in the LeTTo Nginx server block. The combined
 Circuit and Programming installation has three containers, including Jobe.
 
-Circuit expects the existing `nw-letto` network and LeTTo service credentials
-in `SERVICE_USER_PASSWORD`. Set `SERVER_NAME` or `CIRCUIT_URI_EXTERN` to the
-public origin and use `CIRCUIT_IMAGE_TAG` to select the image version.
-The default internal URL is `http://CircuitPlugin.nw-letto:8080/open`. The
-loopback host mapping defaults to port 8210 and provides local health and
-development access. Keep the internal `/open` interface on the trusted LeTTo
-network. Setup registers Circuit as an internal service. The browser-facing
+Circuit expects the existing `nw-letto` network. Both Compose projects can use
+the same LeTTo `.env` with `TIMEZONE`, `SERVICE_USER_PASSWORD`, `LETTO_SETUP_URI`,
+`SERVER_NAME`, `PLUGIN_REGISTER_ON_READY`, `VOLUME_LOG`, `VOLUME_IMAGES` and
+`VOLUME_PLUGINS`. Circuit also picks up `PLUGIN_DEV_UI`, `PLUGIN_MEMORY_LIMIT` and
+`PLUGIN_PYTHON_LOG_LEVEL`. Set `CIRCUIT_DEV_UI`, `CIRCUIT_MEMORY_LIMIT` or
+`PLUGIN_CIRCUIT_LOG_LEVEL` to override those values for Circuit.
+
+Use `CIRCUIT_IMAGE_TAG` to deploy the Circuit image independently. Set
+`CIRCUIT_URI_INTERN` or `CIRCUIT_URI_EXTERN` when Circuit needs a custom
+service address. The default public origin comes from `SERVER_NAME`.
+The default internal URL is `http://CircuitPlugin.nw-letto:8080/open`.
+Keep the internal `/open` interface on the trusted LeTTo network. Setup
+registers Circuit as an internal service. The browser-facing
 proxy uses an allowlist for assets, help, ping and public DTO/metadata routes.
-Keep `CIRCUIT_DEV_UI` disabled on deployed instances.
+Keep the effective `PLUGIN_DEV_UI` value set to `false` on deployed instances.
+
+On startup Circuit exports its plugin files into the same LeTTo volumes as
+Programming, under `$VOLUME_PLUGINS/Circuit` and `$VOLUME_IMAGES/plugins/Circuit`.
+Use the same volume paths for both Compose projects. The public
+`/plugincircuit/static/` URLs serve assets directly from the Circuit container.
+If the editor cannot load JointJS from the Circuit service, it also tries
+the copy under `/images/plugins/Circuit/vendor/`.
 
 For a local standalone start without LeTTo Setup, create the `nw-letto` Docker
 network if needed, set `PLUGIN_REGISTER_ON_READY=false`, and start the Circuit
-Compose project. Check `GET http://127.0.0.1:8210/plugincircuit/ping` for `pong`
-and `GET http://127.0.0.1:8210/open/pluginlist` for `["Circuit"]`.
+Compose project. From inside the container, check
+`GET http://127.0.0.1:8080/plugincircuit/ping` for `pong` and
+`GET http://127.0.0.1:8080/open/pluginlist` for `["Circuit"]`.
 
 ## Start or update production services (Linux)
 

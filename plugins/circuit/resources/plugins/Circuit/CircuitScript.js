@@ -76,21 +76,43 @@ var LeTToCircuit = (() => {
         return svg;
     }
 
-    const library = new Map();
-    function loadJoint(service) {
-        if (!library.has(service)) {
-            library.set(service, new Promise((resolve, reject) => {
-                const script = node("script", {src: service + "/static/vendor/joint-4.3.5.min.js"});
-                script.onload = () => resolve(window.joint);
-                script.onerror = () => {
-                    script.remove();
-                    library.delete(service);
-                    reject(new Error("JointJS konnte nicht geladen werden."));
-                };
+    const jointVersion = "4.3.5";
+    const jointAsset = `vendor/joint-${jointVersion}.min.js`;
+    const libraries = new Map();
+    const installedJoint = () => window.joint?.version === jointVersion ? window.joint : null;
+
+    async function loadJointFrom(urls) {
+        for (const src of urls) {
+            const joint = await new Promise(resolve => {
+                const script = node("script", {src});
+                function finish(loaded) {
+                    if (!loaded) script.remove();
+                    resolve(loaded);
+                }
+                script.onload = () => finish(installedJoint());
+                script.onerror = () => finish(null);
                 document.head.append(script);
+            });
+            if (joint) return joint;
+        }
+        throw new Error("JointJS konnte nicht geladen werden. Geprüfte Pfade: " + [...urls].join(", "));
+    }
+
+    function loadJoint(service) {
+        const joint = installedJoint();
+        if (joint) return Promise.resolve(joint);
+        if (!libraries.has(service)) {
+            const urls = new Set([
+                `${service}/static/${jointAsset}`,
+                `/plugincircuit/static/${jointAsset}`,
+                `/images/plugins/Circuit/${jointAsset}`,
+            ]);
+            libraries.set(service, loadJointFrom(urls).catch(error => {
+                libraries.delete(service);
+                throw error;
             }));
         }
-        return library.get(service);
+        return libraries.get(service);
     }
 
     function styles() {

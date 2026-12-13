@@ -53,13 +53,21 @@ jobs:
         env:
           PLUGIN_REGISTER_ON_READY: 'false'
           VOLUME_LOG: ${{ runner.temp }}/letto-logs
+          VOLUME_IMAGES: ${{ runner.temp }}/letto-images
+          VOLUME_PLUGINS: ${{ runner.temp }}/letto-plugins
         run: |
           docker network create nw-letto
           docker compose -f yml/docker-service-plugincircuit.yml config --quiet
           docker compose -f yml/docker-service-plugincircuit.yml up --pull never --no-build -d --wait --wait-timeout 60
           test "$(docker compose -f yml/docker-service-plugincircuit.yml ps -q | wc -l)" -eq 1
-          curl --fail --silent http://127.0.0.1:8210/open/pluginlist | jq -e '. == ["Circuit"]'
-          curl --fail --silent --output /dev/null http://127.0.0.1:8210/plugincircuit/static/vendor/joint-4.3.5.min.js
+          docker compose -f yml/docker-service-plugincircuit.yml exec -T circuitplugin python -c \
+            'from urllib.request import urlopen; print(urlopen("http://127.0.0.1:8080/open/pluginlist").read().decode())' \
+            | jq -e '. == ["Circuit"]'
+          for target in "$VOLUME_PLUGINS" "$VOLUME_IMAGES/plugins"; do
+            for script in CircuitScript.js CircuitConfigScript.js vendor/joint-4.3.5.min.js; do
+              cmp "plugins/circuit/resources/plugins/Circuit/$script" "$target/Circuit/$script"
+            done
+          done
       - name: Verify the Circuit proxy boundary
         run: |
           cat > "${RUNNER_TEMP}/circuit-nginx.conf" <<'EOF'
@@ -74,6 +82,9 @@ jobs:
           curl --retry 10 --retry-all-errors --retry-delay 1 --max-time 5 --fail --silent --show-error \
             http://127.0.0.1:8311/plugincircuit/ping
           curl --fail --silent --show-error http://127.0.0.1:8311/plugincircuit/api/open/pluginlist | jq -e '. == ["Circuit"]'
+          for script in CircuitScript.js CircuitConfigScript.js vendor/joint-4.3.5.min.js; do
+            curl --fail --silent --show-error --output /dev/null "http://127.0.0.1:8311/plugincircuit/static/$script"
+          done
           for path in open/score open/getconfiguration api/open/score dev/config; do
             test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:8311/plugincircuit/$path")" = 404
           done
