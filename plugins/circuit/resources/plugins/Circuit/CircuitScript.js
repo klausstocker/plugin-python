@@ -249,6 +249,7 @@ var LeTToCircuit = (() => {
         });
         const stroke = "var(--circuit-fg)";
         const accent = "var(--circuit-accent)";
+        const junctionDot = {r: 4, fill: stroke, strokeWidth: 2};
         const actions = new Map();
 
         const selection = () => diagram.topology.components.find(part => part.id === selected);
@@ -358,30 +359,40 @@ var LeTToCircuit = (() => {
             updateWirePreview();
         }
 
-        function addPart(part, index, connectedPorts) {
+        function addPart(part, index, wireCounts) {
             if (!Object.hasOwn(kinds, part.kind)) return;
             const data = kinds[part.kind];
             const pos = diagram.layout.components[part.id] || {x: 40 + (index % 6) * 90, y: 40 + Math.floor(index / 6) * 70};
             const ports = data.ports ?? twoPorts;
             const label = part.value == null ? data.label : part.value + " " + data.unit;
             const transform = pos.mirrored ? `translate(${symbolWidth} 0) scale(-1 1)` : null;
+            const cursor = editable ? "pointer" : "default";
             const element = new joint.dia.Element({
                 type: "circuit.Component", id: part.id, position: {x: pos.x, y: pos.y}, angle: pos.rotation || 0,
                 size: {width: symbolWidth, height: 40},
-                markup: [{tagName: "path", selector: "symbol"}, {tagName: "text", selector: "caption"}],
+                markup: [
+                    {tagName: "rect", selector: "selectionArea"},
+                    {tagName: "path", selector: "symbol"},
+                    {tagName: "text", selector: "caption"},
+                ],
                 attrs: {
-                    symbol: {d: data.path, transform, stroke, strokeWidth: 2, fill: "none", pointerEvents: "all"},
-                    caption: {text: label, x: 30, y: 49, textAnchor: "middle", fill: stroke, fontSize: 12},
+                    selectionArea: {x: -5, y: -5, width: symbolWidth + 10, height: 50, fill: "transparent",
+                        pointerEvents: editable ? "all" : "none", cursor},
+                    symbol: {d: data.path, transform, stroke, strokeWidth: 2, fill: "none", pointerEvents: "all", cursor},
+                    caption: {text: label, x: 30, y: 49, textAnchor: "middle", fill: stroke, fontSize: 12, cursor},
                 },
                 ports: {
-                    groups: Object.fromEntries(ports.map(([key, x, y]) => [key, {
-                        position: {name: "absolute", args: {x: pos.mirrored ? symbolWidth - x : x, y}},
-                        markup: [{tagName: "circle", selector: "dot", children: data.portLabels
-                            ? [{tagName: "title", textContent: data.portLabels[key]}] : []}],
-                        attrs: {dot: {r: 5, fill: "var(--circuit-bg)", stroke, strokeWidth: 1.5,
-                            opacity: connectedPorts.has(portKey(part.id, key)) ? 0 : 1,
-                            pointerEvents: "all", cursor: editable ? "crosshair" : "default"}},
-                    }])),
+                    groups: Object.fromEntries(ports.map(([key, x, y]) => {
+                        const count = wireCounts.get(portKey(part.id, key)) ?? 0;
+                        const dot = count > 1 ? junctionDot : {r: 5, fill: "var(--circuit-bg)", strokeWidth: 1.5};
+                        return [key, {
+                            position: {name: "absolute", args: {x: pos.mirrored ? symbolWidth - x : x, y}},
+                            markup: [{tagName: "circle", selector: "dot", children: data.portLabels
+                                ? [{tagName: "title", textContent: data.portLabels[key]}] : []}],
+                            attrs: {dot: {...dot, stroke, opacity: count === 1 ? 0 : 1,
+                                pointerEvents: "all", cursor: editable ? "crosshair" : "default"}},
+                        }];
+                    })),
                     items: ports.map(([key]) => ({id: key, group: key})),
                 },
             });
@@ -395,7 +406,7 @@ var LeTToCircuit = (() => {
                 ports: {groups: {junction: {
                     position: {name: "absolute", args: {x: 0, y: 0}},
                     markup: [{tagName: "circle", selector: "dot"}],
-                    attrs: {dot: {r: 4, fill: stroke, stroke, strokeWidth: 2, cursor: editable ? "crosshair" : "default"}},
+                    attrs: {dot: {...junctionDot, stroke, cursor: editable ? "crosshair" : "default"}},
                 }}, items: [{id: "junction", group: "junction"}]},
             }));
         }
@@ -474,9 +485,14 @@ var LeTToCircuit = (() => {
         function draw() {
             preview = null;
             graph.clear();
-            const connectedPorts = new Set(diagram.topology.wires.flatMap(({start, end}) =>
-                [portKey(start.id, start.port), portKey(end.id, end.port)]));
-            diagram.topology.components.forEach((part, index) => addPart(part, index, connectedPorts));
+            const wireCounts = new Map();
+            for (const {start, end} of diagram.topology.wires) {
+                for (const {id, port} of [start, end]) {
+                    const key = portKey(id, port);
+                    wireCounts.set(key, (wireCounts.get(key) ?? 0) + 1);
+                }
+            }
+            diagram.topology.components.forEach((part, index) => addPart(part, index, wireCounts));
             diagram.topology.junctions.forEach(addJunction);
             diagram.topology.wires.forEach(addWire);
             resize();
