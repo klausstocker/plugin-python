@@ -44,6 +44,8 @@ def electrical_graph(circuit: Circuit) -> tuple[nx.Graph, bool]:
             continue
         device = ("device", component.id)
         graph.add_node(device, role=component.kind, value=component.value)
+        if component.kind == "input_output":
+            graph.nodes[device]["input_output_id"] = component.id
         device_nets = set()
         ports = PORTS[component.kind]
         for port in ports:
@@ -87,7 +89,7 @@ class CircuitMatcher(GraphMatcher):
 
 def equivalent(actual: nx.Graph, expected: nx.Graph, rules: Rules | None = None) -> bool:
     def match(a, b):
-        if a["role"] != b["role"]:
+        if a["role"] != b["role"] or a.get("input_output_id") != b.get("input_output_id"):
             return False
         if rules is None or b["role"] not in VALUE_KINDS:
             return True
@@ -121,6 +123,8 @@ def evaluate(answer: str, config: str, grade: float) -> PluginScoreInfoDto:
 
     try:
         actual_circuit = load_circuit(answer)
+        if actual_circuit.input_output_ids() != settings.public.starter.input_output_ids():
+            raise ValueError("Input/Output terminals must match the starter circuit")
         if any(c.kind not in settings.public.allowed for c in actual_circuit.topology.components):
             raise ValueError("Component outside the palette")
     except (ValueError, RecursionError):

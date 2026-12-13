@@ -82,6 +82,7 @@ jobs:
           curl --retry 10 --retry-all-errors --retry-delay 1 --max-time 5 --fail --silent --show-error \
             http://127.0.0.1:8311/plugincircuit/ping
           curl --fail --silent --show-error http://127.0.0.1:8311/plugincircuit/api/open/pluginlist | jq -e '. == ["Circuit"]'
+          curl --fail --silent --show-error --output /dev/null http://127.0.0.1:8311/plugincircuit/help
           for script in CircuitScript.js CircuitConfigScript.js vendor/joint-4.3.5.min.js; do
             curl --fail --silent --show-error --output /dev/null "http://127.0.0.1:8311/plugincircuit/static/$script"
           done

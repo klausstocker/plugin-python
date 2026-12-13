@@ -188,6 +188,36 @@ class EvaluationTest(unittest.TestCase):
         score = self.score(actual, teacher)
         self.assertIn("kurzgeschlossen", score.feedback)
 
+    def test_input_output_identity_and_presence(self):
+        terminals = [{"id": name, "kind": "input_output"} for name in ("left", "right")]
+        teacher = config()
+        teacher["public"] = {"allowed": ["input_output", "resistor", "ground"], "starter": {
+            "version": 1, "topology": {"components": terminals},
+        }}
+        teacher["solution"] = {"version": 1, "topology": {
+            "components": terminals + [
+                {"id": "load", "kind": "resistor", "value": 1000},
+                {"id": "ground", "kind": "ground"},
+            ],
+            "wires": [
+                wire(1, ("left", "a"), ("load", "a")),
+                wire(2, ("right", "a"), ("ground", "a")),
+                wire(3, ("load", "b"), ("ground", "a")),
+            ],
+        }}
+        actual = copy.deepcopy(teacher["solution"])
+        self.assertEqual(self.score(actual, teacher).punkteIst, 10)
+
+        wires = actual["topology"]["wires"]
+        wires[0]["start"]["id"], wires[1]["start"]["id"] = "right", "left"
+        self.assertEqual(self.score(actual, teacher).punkteIst, 2)
+
+        actual["topology"]["components"].pop(0)
+        wires.pop(1)
+        self.assertEqual(self.score(actual, teacher).status, "FALSCH")
+        teacher["public"]["starter"]["topology"]["components"] = []
+        self.assertEqual(self.score(teacher["solution"], teacher).status, "ANGABEFEHLER_EH")
+
     def test_potentiometer_and_zener_terminals(self):
         teacher = config()
         teacher["public"]["allowed"] = ["potentiometer", "zener", "voltage", "ground"]

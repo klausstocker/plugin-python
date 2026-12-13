@@ -330,7 +330,7 @@ Circuit is an independent LeTTo plugin built on the shared Core. It uses an
 SVG editor with locally bundled JointJS and grades in Python. Its palette
 includes resistors, potentiometers, capacitors, inductors, diodes, Zener diodes,
 NPN and PNP transistors, operational amplifiers, thyristor-style controlled
-current valves, voltage and current sources, and ground.
+current valves, voltage and current sources, Input/Output terminals, and ground.
 Teachers configure the palette, starter circuit, reference circuit, weights and
 tolerances. Students wire terminals and junctions, enter values in SI units, and
 can undo or redo edits. A saved submission can also be rendered read-only.
@@ -373,8 +373,9 @@ The student page also supports `?readonly=true`. These pages use local resources
   valves store anode, cathode and gate as ports `a`, `b` and `g`, respectively.
   Operational amplifiers distinguish both inputs, the output and both supply rails,
   and support direct output-to-input feedback.
-  An electrical match ignores IDs, layout,
-  wire routing and subdivisions of the same net.
+  Input/Output terminals are copied from the solution to the starter and retain
+  their identity for grading. An electrical match ignores other object IDs,
+  layout, wire routing and subdivisions of the same net.
 - The default relative weights for inventory, topology and values are 2, 5 and 3.
   Values score only when topology matches. Numeric comparison uses the greater
   of the absolute SI tolerance and the relative tolerance times the magnitude
@@ -445,6 +446,26 @@ automatic rollback. Persistent volumes and bind mounts are retained. Other
 services are not stopped. Docker Compose with `--wait` support is required.
 Run with an account that can access Docker; for private repositories, first
 run `docker login` as that account.
+
+### Start or update Circuit
+
+Install `yml/docker-service-plugincircuit.yml` alongside the existing LeTTo
+`.env` in `/opt/letto/docker/compose/letto/` and include
+`proxy/plugincircuit.conf` in the LeTTo Nginx server configuration.
+Run the script from the repository or copy it to the server:
+
+```bash
+bash start-circuit.sh
+# Optional alternative deployment directory:
+bash start-circuit.sh /path/to/compose-directory
+```
+
+The script pulls the image selected by `CIRCUIT_IMAGE_TAG` (`latest` by default)
+before recreating only `circuitplugin`. It waits for the container health check
+and verifies the two Circuit scripts and JointJS against the copies in both
+LeTTo volumes. A failed health or export check returns a nonzero exit code and
+prints the Circuit logs. Use the same Compose project name as the existing
+deployment when updating.
 
 ## Free Docker disk space
 

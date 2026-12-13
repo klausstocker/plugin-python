@@ -1,6 +1,8 @@
 var LeTToCircuit = (() => {
     const grid = 10;
     const symbolWidth = 60;
+    const componentLimit = 40;
+    const inputOutputKind = "input_output";
     const twoPorts = [["a", 0, 20], ["b", symbolWidth, 20]];
     const resistorPath = "M0 20H15 M15 12H45V28H15Z M45 20H60";
     const diodeBody = "M0 20H18 M18 8L40 20L18 32Z M40 20H60";
@@ -36,6 +38,8 @@ var LeTToCircuit = (() => {
             portLabels: {a: "Pluspol", b: "Minuspol"}},
         current: {label: "Stromquelle", unit: "A", path: sourcePath + " M30 4V36", value: 1,
             portLabels: {a: "Stromausgang", b: "Stromeingang"}},
+        [inputOutputKind]: {label: "Input/Output", path: "M5 8H34L47 20L34 32H5Z M47 20H60",
+            ports: [["a", symbolWidth, 20]], portLabels: {a: "Input/Output"}},
         ground: {label: "Masse", path: "M30 0V15 M17 15H43 M21 21H39 M26 27H34", ports: [["a", 30, 0]]},
     };
 
@@ -53,6 +57,42 @@ var LeTToCircuit = (() => {
         circuit.layout ??= {};
         for (const key of ["components", "junctions", "wires", "wire_routes"]) circuit.layout[key] ??= {};
         return circuit;
+    }
+
+    const defaultPlacement = index => ({x: 40 + (index % 6) * 90, y: 40 + Math.floor(index / 6) * 70});
+
+    function removeObjects(diagram, ids) {
+        const {topology, layout} = diagram;
+        topology.components = topology.components.filter(part => !ids.has(part.id));
+        topology.junctions = topology.junctions.filter(key => !ids.has(key));
+        topology.wires = topology.wires.filter(wire => {
+            if (!ids.has(wire.id) && !ids.has(wire.start.id) && !ids.has(wire.end.id)) return true;
+            delete layout.wires[wire.id];
+            delete layout.wire_routes[wire.id];
+            return false;
+        });
+        for (const id of ids) {
+            delete layout.components[id];
+            delete layout.junctions[id];
+        }
+    }
+
+    function syncInputOutputs(diagram, reference) {
+        const referenceIds = new Set(reference.topology.components
+            .filter(part => part.kind === inputOutputKind).map(part => part.id));
+        const obsolete = new Set(diagram.topology.components
+            .filter(part => part.kind === inputOutputKind && !referenceIds.has(part.id)).map(part => part.id));
+        if (obsolete.size) removeObjects(diagram, obsolete);
+
+        const existingIds = new Set(diagram.topology.components.map(part => part.id));
+        let changed = obsolete.size > 0;
+        reference.topology.components.forEach((part, index) => {
+            if (!referenceIds.has(part.id) || existingIds.has(part.id)) return;
+            diagram.topology.components.push({...part});
+            diagram.layout.components[part.id] = {...(reference.layout.components[part.id] || defaultPlacement(index))};
+            changed = true;
+        });
+        return changed;
     }
 
     function node(tag, props = {}) {
@@ -225,7 +265,9 @@ var LeTToCircuit = (() => {
         return section;
     }
 
-    function mount(section, joint, initial, allowed, editable, onChange) {
+    function mount(section, joint, initial, allowed, editable, onChange, {
+        editInputOutputs = false, inputOutputReference = null, canFitInputOutputs = () => true,
+    } = {}) {
         const graph = new joint.dia.Graph();
         const tools = node("div", {className: "circuit-tools"});
         const workspace = node("div", {className: "circuit-workspace"});
@@ -275,6 +317,8 @@ var LeTToCircuit = (() => {
         const actions = new Map();
 
         const selection = () => diagram.topology.components.find(part => part.id === selected);
+        const isLockedInputOutput = part => !editInputOutputs && part?.kind === inputOutputKind;
+        const inputOutputCount = circuit => circuit.topology.components.filter(part => part.kind === inputOutputKind).length;
         function editPlacement(edit) {
             change(() => {
                 const pos = diagram.layout.components[selected] ??= {...graph.getCell(selected).position()};
@@ -291,24 +335,17 @@ var LeTToCircuit = (() => {
         }));
         mirror.setAttribute("aria-keyshortcuts", "Control+E Meta+E");
         mirror.title = "Symbol spiegeln (Strg+E / ⌘E)";
-        const remove = button("Löschen", () => change(() => {
-            const {topology, layout} = diagram;
-            topology.components = topology.components.filter(part => part.id !== selected);
-            topology.junctions = topology.junctions.filter(key => key !== selected);
-            topology.wires = topology.wires.filter(wire => {
-                if (wire.id !== selected && wire.start.id !== selected && wire.end.id !== selected) return true;
-                delete layout.wires[wire.id];
-                delete layout.wire_routes[wire.id];
-                return false;
+        const remove = button("Löschen", () => {
+            if (!selected || isLockedInputOutput(selection())) return;
+            change(() => {
+                removeObjects(diagram, new Set([selected]));
+                if (pending?.id === selected) {
+                    pending = null;
+                    bends = [];
+                }
+                selected = null;
             });
-            delete layout.components[selected];
-            delete layout.junctions[selected];
-            if (pending?.id === selected) {
-                pending = null;
-                bends = [];
-            }
-            selected = null;
-        }));
+        });
         const undo = button("Rückgängig", () => restore(undoStack, redoStack));
         const redo = button("Wiederholen", () => restore(redoStack, undoStack));
         const cancel = button("Abbrechen", () => {
@@ -332,7 +369,9 @@ var LeTToCircuit = (() => {
             if (!editable) return;
             palette.replaceChildren();
             actions.clear();
-            for (const type of [...types.filter(type => Object.hasOwn(kinds, type)), "junction"]) {
+            const available = types.filter(type => Object.hasOwn(kinds, type)
+                && (editInputOutputs || type !== inputOutputKind));
+            for (const type of [...available, "junction"]) {
                 const {label, path} = type === "junction" ? junction : kinds[type];
                 const control = button("", () => {
                     placement = placement === type ? null : type;
@@ -355,7 +394,7 @@ var LeTToCircuit = (() => {
             const part = selection();
             rotate.disabled = mirror.disabled = !part;
             mirror.setAttribute("aria-pressed", String(Boolean(part && diagram.layout.components[part.id]?.mirrored)));
-            remove.disabled = !selected;
+            remove.disabled = !selected || isLockedInputOutput(part);
             undo.disabled = !undoStack.length;
             redo.disabled = !redoStack.length;
             cancel.disabled = !pending && !placement;
@@ -384,7 +423,7 @@ var LeTToCircuit = (() => {
         function addPart(part, index, wireCounts) {
             if (!Object.hasOwn(kinds, part.kind)) return;
             const data = kinds[part.kind];
-            const pos = diagram.layout.components[part.id] || {x: 40 + (index % 6) * 90, y: 40 + Math.floor(index / 6) * 70};
+            const pos = diagram.layout.components[part.id] || defaultPlacement(index);
             const ports = data.ports ?? twoPorts;
             const label = part.value == null ? data.label : part.value + " " + data.unit;
             const transform = pos.mirrored ? `translate(${symbolWidth} 0) scale(-1 1)` : null;
@@ -536,8 +575,19 @@ var LeTToCircuit = (() => {
 
         function restore(from, to) {
             if (!from.length) return;
+            const restored = read(from.at(-1));
+            if (inputOutputReference) syncInputOutputs(restored, inputOutputReference);
+            if (restored.topology.components.length > componentLimit) {
+                refresh("Die vorgegebenen Input/Output-Anschlüsse und Bauteile überschreiten zusammen das Bauteillimit.");
+                return;
+            }
+            if (editInputOutputs && !canFitInputOutputs(inputOutputCount(restored))) {
+                refresh("Für die Input/Output-Anschlüsse ist in der Startschaltung kein Platz mehr.");
+                return;
+            }
             to.push(JSON.stringify(diagram));
-            diagram = read(from.pop());
+            from.pop();
+            diagram = restored;
             selected = pending = placement = null;
             bends = [];
             onChange(diagram);
@@ -590,8 +640,12 @@ var LeTToCircuit = (() => {
             }
             const type = placement;
             const junction = type === "junction";
-            if (junction ? diagram.topology.junctions.length >= 80 : diagram.topology.components.length >= 40) {
+            if (junction ? diagram.topology.junctions.length >= 80 : diagram.topology.components.length >= componentLimit) {
                 refresh("Das Bauteil- oder Knotenlimit ist erreicht.");
+                return;
+            }
+            if (type === inputOutputKind && !canFitInputOutputs(inputOutputCount(diagram) + 1)) {
+                refresh("Für weitere Input/Output-Anschlüsse ist in der Startschaltung kein Platz mehr.");
                 return;
             }
             change(() => {
@@ -707,22 +761,34 @@ var LeTToCircuit = (() => {
         lifecycle.observe(document.documentElement, {childList: true, subtree: true});
         setAllowed(allowed);
         draw();
-        return {setAllowed};
+        return {
+            setAllowed,
+            applyInputOutputs(reference) {
+                inputOutputReference = reference;
+                if (syncInputOutputs(diagram, reference)) {
+                    selected = pending = placement = null;
+                    bends = [];
+                    draw();
+                }
+                return diagram;
+            },
+        };
     }
 
-    async function openEditor(section, service, initial, allowed, editable, onChange) {
+    async function openEditor(section, service, initial, allowed, editable, onChange, options) {
         section.textContent = "Schaltungseditor wird geladen …";
         try {
             const joint = await loadJoint(service);
             if (!section.isConnected) return;
             section.replaceChildren();
-            return mount(section, joint, initial, allowed, editable, onChange);
+            return mount(section, joint, initial, allowed, editable, onChange, options);
         } catch (error) {
             section.textContent = error.message || "Schaltungseditor konnte nicht geöffnet werden.";
         }
     }
 
-    return {empty, read, root, openEditor, kinds, node, button, symbolPreview};
+    return {empty, read, root, openEditor, kinds, node, button, symbolPreview,
+        componentLimit, inputOutputKind, syncInputOutputs};
 })();
 
 function initPluginCircuit(dtoString, active) {
@@ -734,9 +800,11 @@ function initPluginCircuit(dtoString, active) {
     const service = client.serviceBase("/plugincircuit", dto.serviceBase, dto.params?.serviceBase);
     const starter = LeTToCircuit.read(data.starter) || LeTToCircuit.empty();
     const answer = client.bindAnswer("Circuit", container, dto.tagName, JSON.stringify(starter), Boolean(active));
-    const initial = LeTToCircuit.read(answer.initial) || starter;
-    if (active && !LeTToCircuit.read(answer.initial)) answer.set(JSON.stringify(initial));
+    const saved = LeTToCircuit.read(answer.initial);
+    const initial = saved || structuredClone(starter);
+    const inputsChanged = LeTToCircuit.syncInputOutputs(initial, starter);
+    if (active && (!saved || inputsChanged)) answer.set(JSON.stringify(initial));
     const allowed = Array.isArray(data.allowed) ? data.allowed : Object.keys(LeTToCircuit.kinds);
     return LeTToCircuit.openEditor(LeTToCircuit.root(container), service, initial, allowed, Boolean(active),
-        diagram => answer.set(JSON.stringify(diagram)));
+        diagram => answer.set(JSON.stringify(diagram)), {inputOutputReference: starter});
 }

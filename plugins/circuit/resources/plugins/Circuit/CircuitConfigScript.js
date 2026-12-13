@@ -5,7 +5,8 @@ function configPluginCircuit(dtoString) {
     const field = client.configField();
     if (!container || !field) return;
 
-    const {button, empty, kinds, node, openEditor, read, root, symbolPreview} = LeTToCircuit;
+    const {button, empty, kinds, node, openEditor, read, root, symbolPreview,
+        componentLimit, inputOutputKind, syncInputOutputs} = LeTToCircuit;
     const parse = client.parseJsonValue;
     const fromField = parse(field.value);
     const original = fromField?.version ? fromField : parse(dto.config || dto.params?.config) || {};
@@ -20,6 +21,7 @@ function configPluginCircuit(dtoString) {
     const weights = original.rules?.weights || {};
     const service = client.serviceBase("/plugincircuit", dto.serviceBase, dto.params?.serviceBase,
         dto.pluginDto?.params?.serviceBase);
+    const helpUrl = circuitHelpUrl(service, dto.params?.serviceBase, dto.pluginDto?.params?.serviceBase);
 
     const section = root(container);
     section.classList.add("circuit-config");
@@ -28,7 +30,8 @@ function configPluginCircuit(dtoString) {
     const help = node("details", {className: "config-help circuit-config-help", open: true});
     const tips = node("ul");
     for (const tip of [
-        "Zeichnen Sie die richtige Schaltung unter „Musterlösung“. Bauteiltypen aus der Musterlösung oder Startschaltung sind automatisch erlaubt. In der Liste können Sie weitere Typen für Lernende freigeben.",
+        "Zeichnen Sie die richtige Schaltung unter „Musterlösung“. Bauteiltypen aus der Musterlösung oder Startschaltung sind automatisch erlaubt. Unter „Configuration“ können Sie weitere Typen für Lernende freigeben.",
+        "Platzieren Sie Input/Output in der Musterlösung. Die Anschlüsse werden automatisch in die Startschaltung übernommen und können nur in der Musterlösung entfernt werden.",
         "Wählen Sie ein Symbol aus der Bauteilbibliothek rechts und klicken Sie ins Raster. Nach dem Klick auf den ersten Anschluss folgt eine gestrichelte Vorschau dem Mauszeiger. Klicken Sie auf den Zielanschluss, ins Raster für einen Knickpunkt oder auf eine Leitung für einen Abzweig.",
         "Neue Leitungen verlaufen rechtwinklig. Halten Sie beim Klick auf das Ziel Strg (auf dem Mac ⌘) gedrückt, um schräge Segmente zuzulassen.",
         "Wählen Sie ein Symbol aus. Strg+R dreht es um 90°, Strg+E spiegelt es. Auf dem Mac verwenden Sie ⌘.",
@@ -37,7 +40,7 @@ function configPluginCircuit(dtoString) {
         tips.append(node("li", {textContent: tip}));
     }
     help.append(node("summary", {textContent: "Hilfe zum Konfigurationsdialog"}), tips, node("a", {
-        href: service + "/help",
+        href: helpUrl,
         target: "_blank",
         rel: "noopener noreferrer",
         textContent: "Ausführliche Circuit-Hilfe",
@@ -48,6 +51,7 @@ function configPluginCircuit(dtoString) {
     const choices = node("div", {className: "circuit-symbol-list"});
     palette.append(choices);
     const checkboxes = new Map();
+    let starterEditor;
     for (const [kind, {label, path}] of Object.entries(kinds)) {
         const option = node("input", {type: "checkbox", checked: allowed.has(kind)});
         const wrapper = node("label");
@@ -59,7 +63,7 @@ function configPluginCircuit(dtoString) {
             if (option.checked) allowed.add(kind);
             else allowed.delete(kind);
             save();
-            editors.starter.controller?.setAllowed([...allowed]);
+            starterEditor?.setAllowed([...allowed]);
         });
     }
 
@@ -87,57 +91,93 @@ function configPluginCircuit(dtoString) {
     const panel = node("div", {className: "tab-panels circuit-editors"});
     const tabs = node("div", {className: "tab-buttons circuit-tabs"});
     const switchers = {
-        starter: button("Startschaltung", () => showEditor("starter")),
-        solution: button("Musterlösung", () => showEditor("solution")),
+        starter: button("Startschaltung", () => showTab("starter")),
+        solution: button("Musterlösung", () => showTab("solution")),
+        configuration: button("Configuration", () => showTab("configuration")),
     };
     for (const control of Object.values(switchers)) {
         control.className = "tab-btn";
         tabs.append(control);
     }
-    main.append(tabs, panel, palette, rules, status);
+    main.append(tabs, panel, status);
     section.append(main, help);
 
-    const editors = {};
+    const panels = {};
     for (const [key, diagram] of Object.entries(diagrams)) {
-        const element = node("div");
+        const element = panels[key] = node("div");
         panel.append(element);
-        const editor = editors[key] = {element};
-        const editorKinds = key === "solution" ? availableKinds : [...allowed];
+        const isSolution = key === "solution";
+        const editorKinds = isSolution ? availableKinds : [...allowed];
+        const options = isSolution ? {
+            editInputOutputs: true,
+            canFitInputOutputs: count => count + diagrams.starter.topology.components
+                .filter(part => part.kind !== inputOutputKind).length <= componentLimit,
+        } : {inputOutputReference: diagrams.solution};
         openEditor(element, service, structuredClone(diagram), editorKinds, true, current => {
             diagrams[key] = current;
             save();
-        }).then(controller => {
-            if (key !== "starter") return;
-            editor.controller = controller;
-            controller?.setAllowed([...allowed]);
+        }, options).then(controller => {
+            if (isSolution) return;
+            starterEditor = controller;
+            syncStarter();
+            starterEditor?.setAllowed([...allowed]);
         });
     }
+    panels.configuration = node("div");
+    panels.configuration.append(palette, rules);
+    panel.append(panels.configuration);
 
-    function showEditor(key) {
+    function circuitHelpUrl(...serviceBases) {
+        for (const base of serviceBases) {
+            if (typeof base !== "string" || !base.trim()) continue;
+            try {
+                const url = new URL(base, document.baseURI);
+                const path = url.pathname.replace(/\/+$/, "");
+                if ((url.protocol === "https:" || url.protocol === "http:") && path.endsWith("/plugincircuit")) {
+                    return new URL(path + "/help", url.origin).href;
+                }
+            } catch (_) {
+                // A missing or malformed service URL is covered by the same-origin route.
+            }
+        }
+        return "/plugincircuit/help";
+    }
+
+    function showTab(key) {
         for (const [id, control] of Object.entries(switchers)) {
             const active = key === id;
             control.classList.toggle("active", active);
             control.setAttribute("aria-pressed", String(active));
-            editors[id].element.hidden = !active;
+            panels[id].hidden = !active;
         }
     }
 
     function syncRequiredKinds() {
         const starterKinds = new Set(diagrams.starter.topology.components.map(part => part.kind));
         const solutionKinds = new Set(diagrams.solution.topology.components.map(part => part.kind));
-        const previousSize = allowed.size;
+        const previous = [...allowed];
         for (const [kind, option] of checkboxes) {
+            const referenceOnly = kind === inputOutputKind;
             const reason = solutionKinds.has(kind) ? "Bauteiltyp wird in der Musterlösung verwendet."
                 : starterKinds.has(kind) ? "Bauteiltyp wird in der Startschaltung verwendet." : "";
             if (reason) allowed.add(kind);
+            else if (referenceOnly) allowed.delete(kind);
             option.checked = allowed.has(kind);
-            option.disabled = Boolean(reason);
-            option.parentElement.title = reason;
+            option.disabled = Boolean(reason) || referenceOnly;
+            option.parentElement.title = reason || (referenceOnly ? "Wird in der Musterlösung platziert." : "");
         }
-        if (allowed.size !== previousSize) editors.starter.controller?.setAllowed([...allowed]);
+        if (allowed.size !== previous.length || previous.some(kind => !allowed.has(kind))) {
+            starterEditor?.setAllowed([...allowed]);
+        }
+    }
+
+    function syncStarter() {
+        if (starterEditor) diagrams.starter = starterEditor.applyInputOutputs(diagrams.solution);
+        else syncInputOutputs(diagrams.starter, diagrams.solution);
     }
 
     function save() {
+        syncStarter();
         syncRequiredKinds();
         const inputs = [relativeInput, absoluteInput, partsInput, topologyInput, valuesInput];
         if (inputs.some(input => !input.validity.valid)) {
@@ -169,6 +209,6 @@ function configPluginCircuit(dtoString) {
         }
     }
 
-    showEditor("starter");
+    showTab("starter");
     save();
 }

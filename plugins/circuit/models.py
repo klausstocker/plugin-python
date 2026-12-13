@@ -7,12 +7,13 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Kind = Literal[
     "resistor", "potentiometer", "capacitor", "inductor", "diode", "zener",
-    "transistor_npn", "transistor_pnp", "opamp", "valve", "voltage", "current", "ground",
+    "transistor_npn", "transistor_pnp", "opamp", "valve", "voltage", "current", "input_output", "ground",
 ]
 Port = Literal["a", "b", "c", "e", "g", "w", "in_plus", "in_minus", "out", "v_plus", "v_minus"]
 KINDS = get_args(Kind)
 PORTS = dict.fromkeys(KINDS, ("a", "b")) | {
     "ground": ("a",),
+    "input_output": ("a",),
     "potentiometer": ("a", "b", "w"),
     "transistor_npn": ("b", "c", "e"),
     "transistor_pnp": ("b", "c", "e"),
@@ -85,6 +86,9 @@ class Circuit(Model):
     topology: Topology = Field(default_factory=Topology)
     layout: Layout = Field(default_factory=Layout)
 
+    def input_output_ids(self) -> set[str]:
+        return {part.id for part in self.topology.components if part.kind == "input_output"}
+
     @model_validator(mode="after")
     def validate_references(self):
         components = {component.id: component for component in self.topology.components}
@@ -156,6 +160,8 @@ class TeacherConfig(Model):
     def validate_solution(self):
         if not any(component.kind != "ground" for component in self.solution.topology.components):
             raise ValueError("The reference circuit is empty")
+        if self.solution.input_output_ids() != self.public.starter.input_output_ids():
+            raise ValueError("Input/Output terminals must match the starter circuit")
         for component in self.solution.topology.components:
             if component.kind not in self.public.allowed:
                 raise ValueError("Reference uses a component outside the palette")
