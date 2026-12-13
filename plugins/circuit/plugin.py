@@ -25,7 +25,6 @@ def public_config(raw: dict) -> PublicConfig:
 
 def dev_example() -> dict:
     return PublicConfig.model_validate({
-        "allowed": ["resistor", "voltage", "ground"],
         "starter": {
             "topology": {"components": [
                 {"id": "source", "kind": "voltage", "value": 5},

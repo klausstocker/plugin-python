@@ -328,7 +328,8 @@ ARM64 but does not publish multi-platform manifests.
 
 Circuit is an independent LeTTo plugin built on the shared Core. It uses an
 SVG editor with locally bundled JointJS and grades in Python. Its palette
-includes resistors, capacitors, inductors, diodes, voltage sources and ground.
+includes resistors, capacitors, inductors, diodes, NPN and PNP transistors,
+thyristor-style controlled current valves, voltage sources and ground.
 Teachers configure the palette, starter circuit, reference circuit, weights and
 tolerances. Students wire terminals and junctions, enter values in SI units, and
 can undo or redo edits. A saved submission can also be rendered read-only.
@@ -353,7 +354,10 @@ The student page also supports `?readonly=true`. These pages use local resources
 - Circuit documents contain `version`, `topology` and `layout`. Topology
   contains components with a kind and optional SI value, junction IDs, and wires
   with component-port or junction endpoints. Layout contains positions,
-  rotations in 90° increments, and optional wire vertices by ID.
+  rotations in 90° increments, optional component mirroring (`mirrored`),
+  optional wire vertices by ID, and an optional `wire_routes` map from wire IDs
+  to `orthogonal` or `normal`. Wires without a stored mode use `normal`, which
+  joins endpoints and vertices with straight segments.
 - The teacher configuration has `version: 1`, `public`, `solution` and
   `rules`. Only the public version, palette (`allowed`) and starter circuit
   (`starter`) go to students. The answer is a circuit document.
@@ -362,8 +366,10 @@ The student page also supports `?readonly=true`. These pages use local resources
   the question's maximum in `grade`. Every score is computed from its request.
 - Validated wires define nets. Ground symbols share a global reference.
   Crossing wires connect only through an explicit junction. Resistor,
-  capacitor and inductor terminals are interchangeable. Diode and voltage
-  source terminals are directional. An electrical match ignores IDs, layout,
+  capacitor and inductor terminals are interchangeable. The terminals on diodes,
+  voltage sources, transistors and current valves have distinct roles. Current
+  valves store anode, cathode and gate as ports `a`, `b` and `g`, respectively.
+  An electrical match ignores IDs, layout,
   wire routing and subdivisions of the same net.
 - The default relative weights for inventory, topology and values are 2, 5 and 3.
   Values score only when topology matches. Numeric comparison uses the greater

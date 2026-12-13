@@ -5,7 +5,7 @@ function configPluginCircuit(dtoString) {
     const field = client.configField();
     if (!container || !field) return;
 
-    const {button, empty, kinds, node, openEditor, read, root} = LeTToCircuit;
+    const {button, empty, kinds, node, openEditor, read, root, symbolPreview} = LeTToCircuit;
     const parse = client.parseJsonValue;
     const fromField = parse(field.value);
     const original = fromField?.version ? fromField : parse(dto.config || dto.params?.config) || {};
@@ -21,12 +21,16 @@ function configPluginCircuit(dtoString) {
         dto.pluginDto?.params?.serviceBase);
 
     const section = root(container);
+    section.classList.add("circuit-config");
     window.PluginConfigTheme?.apply(section);
-    const help = node("details", {className: "circuit-config-help"});
+    const main = node("div");
+    const help = node("details", {className: "config-help circuit-config-help", open: true});
     const tips = node("ul");
     for (const tip of [
         "Wählen Sie die erlaubten Bauteile aus. Die Startschaltung ist die Vorlage für die Lernenden. Zeichnen Sie die richtige Schaltung unter „Musterlösung“.",
-        "Wählen Sie ein Bauteil und klicken Sie ins Raster. Klicken Sie zum Verdrahten auf zwei Anschlüsse. Beim Verdrahten setzen Klicks ins Raster Knickpunkte und Klicks auf eine Leitung Abzweigungen.",
+        "Wählen Sie ein Bauteil und klicken Sie ins Raster. Nach dem Klick auf den ersten Anschluss folgt eine gestrichelte Vorschau dem Mauszeiger. Klicken Sie auf den Zielanschluss, ins Raster für einen Knickpunkt oder auf eine Leitung für einen Abzweig.",
+        "Neue Leitungen verlaufen rechtwinklig. Halten Sie beim Klick auf das Ziel Strg (auf dem Mac ⌘) gedrückt, um schräge Segmente zuzulassen.",
+        "Wählen Sie ein Symbol aus. Strg+R dreht es um 90°, Strg+E spiegelt es. Auf dem Mac verwenden Sie ⌘.",
         "Die Gewichte bestimmen den Anteil an den Gesamtpunkten. Für Bauteilwerte gilt der größere Wert aus absoluter Toleranz (SI) und relativer Toleranz (% des Musterwerts).",
     ]) {
         tips.append(node("li", {textContent: tip}));
@@ -40,12 +44,12 @@ function configPluginCircuit(dtoString) {
 
     const palette = node("fieldset");
     palette.append(node("legend", {textContent: "Erlaubte Bauteile"}));
-    const choices = node("div", {className: "circuit-fields"});
+    const choices = node("div", {className: "circuit-symbol-list"});
     palette.append(choices);
-    for (const [kind, [label]] of Object.entries(kinds)) {
+    for (const [kind, {label, path}] of Object.entries(kinds)) {
         const option = node("input", {type: "checkbox", checked: allowed.has(kind)});
         const wrapper = node("label");
-        wrapper.append(option, label);
+        wrapper.append(option, symbolPreview(path), label);
         choices.append(wrapper);
         option.addEventListener("change", () => {
             if (option.checked) allowed.add(kind);
@@ -76,14 +80,18 @@ function configPluginCircuit(dtoString) {
     const status = node("p", {className: "circuit-status"});
     status.setAttribute("role", "status");
 
-    const panel = node("div");
-    const tabs = node("div", {className: "circuit-tabs"});
+    const panel = node("div", {className: "tab-panels circuit-editors"});
+    const tabs = node("div", {className: "tab-buttons circuit-tabs"});
     const switchers = {
         starter: button("Startschaltung", () => showEditor("starter")),
         solution: button("Musterlösung", () => showEditor("solution")),
     };
-    tabs.append(...Object.values(switchers));
-    section.append(help, palette, rules, status, tabs, panel);
+    for (const control of Object.values(switchers)) {
+        control.className = "tab-btn";
+        tabs.append(control);
+    }
+    main.append(tabs, panel, palette, rules, status);
+    section.append(main, help);
 
     const editors = {};
     for (const [key, diagram] of Object.entries(diagrams)) {
@@ -101,8 +109,10 @@ function configPluginCircuit(dtoString) {
 
     function showEditor(key) {
         for (const [id, control] of Object.entries(switchers)) {
-            control.setAttribute("aria-pressed", String(key === id));
-            editors[id].element.hidden = key !== id;
+            const active = key === id;
+            control.classList.toggle("active", active);
+            control.setAttribute("aria-pressed", String(active));
+            editors[id].element.hidden = !active;
         }
     }
 
@@ -130,7 +140,7 @@ function configPluginCircuit(dtoString) {
             status.textContent = "Legen Sie eine Musterlösung an.";
         } else if (!Object.values(weights).some(Boolean)) {
             status.textContent = "Vergeben Sie mindestens ein positives Gewicht.";
-        } else if (weights.values && diagrams.solution.topology.components.some(part => kinds[part.kind]?.[1] && part.value == null)) {
+        } else if (weights.values && diagrams.solution.topology.components.some(part => kinds[part.kind]?.unit && part.value == null)) {
             status.textContent = "Mindestens ein Bauteilwert in der Musterlösung fehlt.";
         } else {
             status.textContent = "";

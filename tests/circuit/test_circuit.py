@@ -71,6 +71,7 @@ class EvaluationTest(unittest.TestCase):
 
     def test_equivalent_layout_ports_and_junctions(self):
         actual = renamed_circuit()
+        actual["layout"]["wire_routes"] = {"w10": "normal", "w11": "orthogonal"}
         actual["topology"]["components"].reverse()
         actual["topology"]["wires"].reverse()
         result = self.score(actual)
@@ -83,6 +84,40 @@ class EvaluationTest(unittest.TestCase):
         actual = circuit()
         actual["topology"]["wires"][2]["start"]["port"] = "a"
         self.assertEqual(self.score(actual).punkteIst, 2)
+
+    def test_transistor_and_current_valve_terminals(self):
+        types = {"npn": "transistor_npn", "pnp": "transistor_pnp", "valve": "valve",
+                 "diode": "diode", "ground": "ground"}
+        reference = {"version": 1, "topology": {
+            "components": [{"id": key, "kind": kind} for key, kind in types.items()],
+            "wires": [
+                wire(1, ("npn", "c"), ("ground", "a")),
+                wire(2, ("npn", "b"), ("pnp", "b")),
+                wire(3, ("npn", "e"), ("valve", "a")),
+                wire(4, ("pnp", "c"), ("valve", "b")),
+                wire(5, ("pnp", "e"), ("diode", "a")),
+                wire(6, ("diode", "b"), ("ground", "a")),
+                wire(7, ("valve", "g"), ("npn", "b")),
+            ],
+        }}
+        teacher = config()
+        teacher["solution"] = reference
+        teacher["public"]["allowed"] = list(types.values())
+        actual = copy.deepcopy(reference)
+        actual["layout"] = {"components": {"npn": {"x": 40, "y": 80, "rotation": 90, "mirrored": True}}}
+        wires = actual["topology"]["wires"]
+        self.assertEqual(self.score(actual, teacher).punkteIst, 10)
+
+        for endpoint, port in ((wires[3]["end"], "b"), (wires[6]["start"], "g")):
+            with self.subTest(swapped_valve_terminal=port):
+                wires[2]["end"]["port"], endpoint["port"] = port, "a"
+                self.assertEqual(self.score(actual, teacher).punkteIst, 2)
+                wires[2]["end"]["port"], endpoint["port"] = "a", port
+
+        wires[0]["start"]["port"], wires[2]["start"]["port"] = "e", "c"
+        self.assertEqual(self.score(actual, teacher).punkteIst, 2)
+        wires[0]["start"]["port"] = "a"
+        self.assertEqual(self.score(actual, teacher).status, "FALSCH")
 
     def test_short_and_invalid_reference(self):
         actual = circuit()
@@ -129,6 +164,8 @@ class EvaluationTest(unittest.TestCase):
             lambda c: c["topology"]["components"][1].update(value=float("nan")),
             lambda c: c["topology"]["components"][1].update(kind="inductor"),
             lambda c: c.update(layout={"wires": {"unknown": []}}),
+            lambda c: c.update(layout={"wire_routes": {"unknown": "orthogonal"}}),
+            lambda c: c.update(layout={"wire_routes": {"w1": "unknown"}}),
         )
         for mutate in mutations:
             with self.subTest(mutation=mutate):
@@ -201,9 +238,12 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(self.client.post(f"/plugincircuit/api/open/{path}", json=teacher).status_code, 404)
 
     def test_render_uses_validated_saved_answer(self):
-        req = dict(self.request, antwort=json.dumps(renamed_circuit()))
+        answer = renamed_circuit()
+        answer["layout"]["wire_routes"] = {"w10": "normal", "w11": "orthogonal"}
+        req = dict(self.request, antwort=json.dumps(answer))
         preview = html.unescape(self.client.post("/open/renderpluginresult", json=req).json()["source"])
         self.assertIn("1019", preview)
+        self.assertIn(json.dumps(answer["layout"]["wire_routes"]), preview.replace(r'\"', '"'))
         self.assertNotIn("reference_resistor", preview)
 
     def test_static_assets_and_metadata(self):

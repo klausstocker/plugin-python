@@ -1,14 +1,23 @@
 """Version 1 circuit documents and teacher/student configuration."""
 
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
-Kind = Literal["resistor", "capacitor", "inductor", "diode", "voltage", "ground"]
-KINDS = ("resistor", "capacitor", "inductor", "diode", "voltage", "ground")
-PORTS = {kind: ("a", "b") for kind in KINDS if kind != "ground"} | {"ground": ("a",)}
-POLARIZED = {"diode", "voltage"}
+Kind = Literal[
+    "resistor", "capacitor", "inductor", "diode",
+    "transistor_npn", "transistor_pnp", "valve", "voltage", "ground",
+]
+Port = Literal["a", "b", "c", "e", "g"]
+KINDS = get_args(Kind)
+PORTS = dict.fromkeys(KINDS, ("a", "b")) | {
+    "ground": ("a",),
+    "transistor_npn": ("b", "c", "e"),
+    "transistor_pnp": ("b", "c", "e"),
+    "valve": ("a", "b", "g"),
+}
+POLARIZED = {"diode", "voltage", "transistor_npn", "transistor_pnp", "valve"}
 VALUE_KINDS = {"resistor", "capacitor", "inductor", "voltage"}
 
 Id = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,48}$")]
@@ -27,6 +36,7 @@ class Point(Model):
 
 class Placement(Point):
     rotation: Literal[0, 90, 180, 270] = 0
+    mirrored: bool = False
 
 
 class Component(Model):
@@ -43,7 +53,7 @@ class Component(Model):
 
 class Endpoint(Model):
     id: Id
-    port: Literal["a", "b"] | None = None
+    port: Port | None = None
 
     def key(self):
         return self.id, self.port
@@ -65,6 +75,7 @@ class Layout(Model):
     components: dict[Id, Placement] = Field(default_factory=dict, max_length=40)
     junctions: dict[Id, Point] = Field(default_factory=dict, max_length=80)
     wires: dict[Id, Annotated[list[Point], Field(max_length=32)]] = Field(default_factory=dict, max_length=160)
+    wire_routes: dict[Id, Literal["normal", "orthogonal"]] = Field(default_factory=dict, max_length=160)
 
 
 class Circuit(Model):
@@ -95,7 +106,8 @@ class Circuit(Model):
 
         if (self.layout.components.keys() - components.keys()
                 or self.layout.junctions.keys() - junctions
-                or self.layout.wires.keys() - wires):
+                or self.layout.wires.keys() - wires
+                or self.layout.wire_routes.keys() - wires):
             raise ValueError("Layout references an unknown circuit object")
         return self
 

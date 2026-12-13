@@ -1,13 +1,24 @@
 <h1>Circuit</h1>
 <p>Im Schaltungseditor können Sie Bauteile platzieren, verschieben, drehen und verbinden.
-   Klicken Sie zum Verdrahten auf zwei Anschlüsse. Klicks auf die Zeichenfläche setzen
-   Knickpunkte. Ein Klick auf eine bestehende Leitung setzt dort einen Verbindungsknoten.
+   Nach dem Klick auf den ersten Anschluss folgt eine gestrichelte Vorschau dem Mauszeiger.
+   Klicken Sie auf den Zielanschluss, um die Leitung zu setzen. Klicks auf die Zeichenfläche
+   setzen Knickpunkte. Neue Leitungen verlaufen rechtwinklig. Halten Sie beim Klick auf das Ziel
+   Strg (auf dem Mac ⌘) gedrückt, um schräge Segmente zuzulassen.
+   Ein Klick auf eine bestehende Leitung setzt dort einen Verbindungsknoten.
    Leitungskreuzungen ohne Knoten sind elektrisch getrennt. Massezeichen verbinden sich
    über das gemeinsame Bezugspotenzial.</p>
+<p>Wählen Sie ein Symbol aus, um es mit Strg+R um 90° zu drehen oder mit Strg+E
+   an seiner lokalen vertikalen Achse zu spiegeln. Auf dem Mac verwenden Sie ⌘.
+   Angeschlossene Leitungen folgen den Anschlüssen.</p>
 <p>Definieren Sie im Konfigurationsdialog die Palette, die Startschaltung und die Musterlösung.
    Geben Sie Werte in Ω, F, H und V ein. Die Bewertung berücksichtigt Bauteile, Netze
-   und optional Werte gemäß Gewichtung und Toleranz. Dioden und Spannungsquellen
-   haben gerichtete Anschlüsse.</p>
+   und optional Werte gemäß Gewichtung und Toleranz. Die Anschlüsse von Dioden und
+   Spannungsquellen sowie Basis, Kollektor und Emitter von NPN- und PNP-Transistoren
+   werden unterschieden.</p>
+<p>Das einschaltbare Stromventil verwendet das Schaltzeichen eines Thyristors.
+   Anode (A) und Kathode (K) liegen im Hauptstrompfad. Der Gate-Anschluss (G) zweigt
+   seitlich nahe der Kathode ab. Alle drei Anschlüsse haben bei der Bewertung eigene Rollen.
+   <a href="https://ei.uni-paderborn.de/fileadmin-eim/elektrotechnik/fg/lea/Lehre/Bauelemente_LE/Dokumente/Skript_Bauelemente_LE.pdf#page=5">Universität Paderborn, Bild 1.1b</a></p>
 <h2>Versionen</h2>
 <p>Circuit 1.0 verwendet JointJS Core 4.3.5 (MPL-2.0), NetworkX 3.6.1
    und Python 3.14.8 im Docker-Image. Versionsstand geprüft am 12. Dezember 2026.</p>
