@@ -415,8 +415,10 @@ On startup Circuit exports its plugin files into the same LeTTo volumes as
 Programming, under `$VOLUME_PLUGINS/Circuit` and `$VOLUME_IMAGES/plugins/Circuit`.
 Use the same volume paths for both Compose projects. The public
 `/plugincircuit/static/` URLs serve assets directly from the Circuit container.
-If the editor cannot load JointJS from the Circuit service, it also tries
-the copy under `/images/plugins/Circuit/vendor/`.
+The editor first loads JointJS from the directory of `CircuitScript.js`.
+When LeTTo embeds the editor script inline, it starts with the synchronized
+copy under `/images/plugins/Circuit/vendor/`. The Circuit service paths are
+available as fallbacks.
 
 For a local standalone start without LeTTo Setup, create the `nw-letto` Docker
 network if needed, set `PLUGIN_REGISTER_ON_READY=false`, and start the Circuit
@@ -920,7 +922,8 @@ Externe Open-API (wie Java `@RequestMapping("/pluginpython/api/open")`):
 
 
 ## Build-/Commit-Anzeige im Konfigurationsdialog
-- Der Konfigurationsdialog zeigt den direkt im JavaScript eingebetteten Build-Hash und den vom Backend-Endpunkt `GET /pluginpython/buildhash` gemeldeten Hash im Tab `Configuration` an. Wenn beide Werte abweichen, werden beide rot markiert.
+- Die Konfigurationsdialoge von Python und C++ vergleichen im Tab `Configuration` den eingebetteten Skript-Hash mit dem Build-Hash des jeweiligen Backends.
+- Circuit zeigt im Tab `Configuration` die Hashes beider Skripte und des Servers. Im Schülereditor steht der Vergleich unter `Build-Info`. Abweichungen werden rot markiert. Der Docker-Build setzt den Commit in beide Circuit-Skripte ein. Der Server-Hash kommt von `GET /plugincircuit/buildhash`. Falls der Abruf fehlschlägt, bleibt das Feld leer.
 - Der JavaScript-Wert steht als String direkt in `plugins/programming/resources/plugins/Python/PythonConfigScript.js` (`PYTHON_CONFIG_SCRIPT_COMMIT_HASH`) und wird nicht vom Python-Backend in die JavaScript-Parameter injiziert; der Backend-Endpunkt liest denselben Build-Wert aus `PLUGIN_BUILD_HASH`.
 - Automatische Aktualisierung:
   1. `build.bat` läuft relativ zu seinem eigenen Verzeichnis (`%~dp0`) und fragt Git nur ab, wenn dort `.git` existiert. Dadurch wird `fatal: Needed a single revision` vermieden, wenn das Skript außerhalb eines Git-Checkouts liegt.

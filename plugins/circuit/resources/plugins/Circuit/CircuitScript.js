@@ -1,4 +1,5 @@
 var LeTToCircuit = (() => {
+    const CIRCUIT_SCRIPT_COMMIT_HASH = "unknown";
     const grid = 10;
     const symbolWidth = 60;
     const componentLimit = 40;
@@ -118,6 +119,12 @@ var LeTToCircuit = (() => {
 
     const jointVersion = "4.3.5";
     const jointAsset = `vendor/joint-${jointVersion}.min.js`;
+    const exportedJointAsset = `/images/plugins/Circuit/${jointAsset}`;
+    const circuitScriptUrl = document.currentScript?.src;
+    const circuitScriptLocation = circuitScriptUrl ? new URL(circuitScriptUrl) : null;
+    const adjacentJointAsset = circuitScriptLocation?.pathname.endsWith("/CircuitScript.js")
+        && /^https?:$/.test(circuitScriptLocation.protocol)
+        ? new URL(jointAsset, circuitScriptLocation).href : exportedJointAsset;
     const libraries = new Map();
     const installedJoint = () => window.joint?.version === jointVersion ? window.joint : null;
 
@@ -142,17 +149,67 @@ var LeTToCircuit = (() => {
         const joint = installedJoint();
         if (joint) return Promise.resolve(joint);
         if (!libraries.has(service)) {
-            const urls = new Set([
+            const urls = new Set();
+            for (const candidate of [
+                adjacentJointAsset,
                 `${service}/static/${jointAsset}`,
                 `/plugincircuit/static/${jointAsset}`,
-                `/images/plugins/Circuit/${jointAsset}`,
-            ]);
+                exportedJointAsset,
+            ]) {
+                try {
+                    urls.add(new URL(candidate, document.baseURI).href);
+                } catch (_) {
+                    // The other paths still apply when LeTTo supplies an invalid service URL.
+                }
+            }
             libraries.set(service, loadJointFrom(urls).catch(error => {
                 libraries.delete(service);
                 throw error;
             }));
         }
         return libraries.get(service);
+    }
+
+    function createBuildInfo(service, scripts) {
+        const info = node("div", {className: "build-info circuit-build-info"});
+        const scriptValues = scripts.map(([label, hash]) => addValue(label, hash || "unknown"));
+        const serverValue = addValue("Server", "");
+        const warning = node("span", {role: "status"});
+        info.append(warning);
+
+        function addValue(label, hash) {
+            const value = node("code", {textContent: hash});
+            const entry = node("span");
+            entry.append(label + " ", value);
+            info.append(entry);
+            return value;
+        }
+
+        async function showServerHash() {
+            let hash;
+            try {
+                const response = await fetch(service + "/buildhash", {cache: "no-store"});
+                if (!response.ok) return;
+                ({commitHash: hash} = await response.json());
+            } catch (_) {
+                return;
+            }
+            if (typeof hash !== "string" || !hash) return;
+            serverValue.textContent = hash;
+            let mismatch = false;
+            for (const script of scriptValues) {
+                const different = hash !== "unknown" && script.textContent !== "unknown"
+                    && script.textContent !== hash;
+                script.classList.toggle("build-mismatch-text", different);
+                mismatch ||= different;
+            }
+            info.classList.toggle("build-mismatch", mismatch);
+            serverValue.classList.toggle("build-mismatch-text", mismatch);
+            warning.textContent = mismatch ? "Build-Stände weichen ab." : "";
+        }
+
+        showServerHash();
+        return info;
     }
 
     function styles() {
@@ -165,6 +222,7 @@ var LeTToCircuit = (() => {
                 --circuit-border: var(--cfg-border, var(--ion-color-light-shade, var(--cfg-fallback-border, #d7d8da)));
                 --circuit-muted: var(--cfg-muted, var(--ion-color-medium-shade, var(--cfg-fallback-muted, #636469)));
                 --circuit-accent: var(--cfg-accent, var(--ion-color-primary, #3880ff));
+                --circuit-danger: var(--cfg-danger, var(--ion-color-danger, #eb445a));
                 --circuit-selected: var(--cfg-selected, color-mix(in srgb, var(--circuit-accent) 15%, var(--circuit-bg)));
                 color: var(--circuit-fg);
                 background: var(--circuit-bg);
@@ -234,6 +292,17 @@ var LeTToCircuit = (() => {
             .letto-circuit .circuit-paper svg { display: block; }
             .letto-circuit .circuit-status { margin: 4px 8px; color: var(--circuit-muted); }
             .letto-circuit .circuit-status:empty { display: none; }
+            .letto-circuit .circuit-build-info {
+                display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 8px;
+                border: 1px solid var(--circuit-border); border-radius: 6px;
+                background: var(--circuit-toolbar);
+            }
+            .letto-circuit .circuit-build-info.build-mismatch { border-color: var(--circuit-danger); }
+            .letto-circuit .circuit-build-info .build-mismatch-text,
+            .letto-circuit .circuit-build-info [role="status"] { color: var(--circuit-danger); }
+            .letto-circuit .circuit-build-info [role="status"]:empty { display: none; }
+            .letto-circuit .circuit-build-details { margin: 4px 8px; }
+            .letto-circuit .circuit-build-details summary { cursor: pointer; color: var(--circuit-muted); }
             .letto-circuit.circuit-config {
                 display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
                 align-items: start; gap: 8px;
@@ -787,8 +856,8 @@ var LeTToCircuit = (() => {
         }
     }
 
-    return {empty, read, root, openEditor, kinds, node, button, symbolPreview,
-        componentLimit, inputOutputKind, syncInputOutputs};
+    return {empty, read, root, openEditor, kinds, node, button, symbolPreview, createBuildInfo,
+        componentLimit, inputOutputKind, syncInputOutputs, scriptBuildHash: CIRCUIT_SCRIPT_COMMIT_HASH};
 })();
 
 function initPluginCircuit(dtoString, active) {
@@ -805,6 +874,12 @@ function initPluginCircuit(dtoString, active) {
     const inputsChanged = LeTToCircuit.syncInputOutputs(initial, starter);
     if (active && (!saved || inputsChanged)) answer.set(JSON.stringify(initial));
     const allowed = Array.isArray(data.allowed) ? data.allowed : Object.keys(LeTToCircuit.kinds);
-    return LeTToCircuit.openEditor(LeTToCircuit.root(container), service, initial, allowed, Boolean(active),
+    const section = LeTToCircuit.root(container);
+    const editor = LeTToCircuit.node("div");
+    const build = LeTToCircuit.node("details", {className: "circuit-build-details"});
+    build.append(LeTToCircuit.node("summary", {textContent: "Build-Info"}),
+        LeTToCircuit.createBuildInfo(service, [["Editorskript", LeTToCircuit.scriptBuildHash]]));
+    section.append(editor, build);
+    return LeTToCircuit.openEditor(editor, service, initial, allowed, Boolean(active),
         diagram => answer.set(JSON.stringify(diagram)), {inputOutputReference: starter});
 }

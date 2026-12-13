@@ -18,3 +18,8 @@ app = create_app(
     settings=settings, plugins=[PluginCircuit],
     logger=configure_logging("plugin-circuit", "/log/plugincircuit.log", "PLUGIN_CIRCUIT_LOG_LEVEL"),
 )
+
+
+@app.get(f"{PluginCircuit.SERVICEPATH}/buildhash")
+def get_build_hash() -> dict[str, str]:
+    return {"commitHash": os.getenv("PLUGIN_BUILD_HASH", "").strip()}

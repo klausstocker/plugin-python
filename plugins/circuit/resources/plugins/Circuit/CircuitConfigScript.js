@@ -1,4 +1,5 @@
 function configPluginCircuit(dtoString) {
+    const CIRCUIT_CONFIG_SCRIPT_COMMIT_HASH = "unknown";
     const dto = JSON.parse(dtoString || "{}");
     const container = document.getElementById("configform_div");
     const client = LeTToPluginClient;
@@ -124,6 +125,12 @@ function configPluginCircuit(dtoString) {
         });
     }
     panels.configuration = node("div");
+    if (LeTToCircuit.createBuildInfo) {
+        panels.configuration.append(LeTToCircuit.createBuildInfo(service, [
+            ["Konfigurationsskript", CIRCUIT_CONFIG_SCRIPT_COMMIT_HASH],
+            ["Editorskript", LeTToCircuit.scriptBuildHash],
+        ]));
+    }
     panels.configuration.append(palette, rules);
     panel.append(panels.configuration);
 

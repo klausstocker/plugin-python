@@ -63,10 +63,14 @@ jobs:
           docker compose -f yml/docker-service-plugincircuit.yml exec -T circuitplugin python -c \
             'from urllib.request import urlopen; print(urlopen("http://127.0.0.1:8080/open/pluginlist").read().decode())' \
             | jq -e '. == ["Circuit"]'
-          for target in "$VOLUME_PLUGINS" "$VOLUME_IMAGES/plugins"; do
-            for script in CircuitScript.js CircuitConfigScript.js vendor/joint-4.3.5.min.js; do
-              cmp "plugins/circuit/resources/plugins/Circuit/$script" "$target/Circuit/$script"
-            done
+          for script in CircuitScript.js CircuitConfigScript.js vendor/joint-4.3.5.min.js; do
+            docker compose -f yml/docker-service-plugincircuit.yml exec -T circuitplugin \
+              cat "/app/resources/plugins/Circuit/$script" | cmp - "$VOLUME_PLUGINS/Circuit/$script"
+            cmp "$VOLUME_PLUGINS/Circuit/$script" "$VOLUME_IMAGES/plugins/Circuit/$script"
+          done
+          commit="$(git rev-parse --short HEAD)"
+          for script in CircuitScript.js CircuitConfigScript.js; do
+            rg -F "SCRIPT_COMMIT_HASH = \"$commit\";" "$VOLUME_PLUGINS/Circuit/$script"
           done
       - name: Verify the Circuit proxy boundary
         run: |
@@ -83,6 +87,8 @@ jobs:
             http://127.0.0.1:8311/plugincircuit/ping
           curl --fail --silent --show-error http://127.0.0.1:8311/plugincircuit/api/open/pluginlist | jq -e '. == ["Circuit"]'
           curl --fail --silent --show-error --output /dev/null http://127.0.0.1:8311/plugincircuit/help
+          curl --fail --silent --show-error http://127.0.0.1:8311/plugincircuit/buildhash \
+            | jq -e --arg commit "$(git rev-parse --short HEAD)" '.commitHash == $commit'
           for script in CircuitScript.js CircuitConfigScript.js vendor/joint-4.3.5.min.js; do
             curl --fail --silent --show-error --output /dev/null "http://127.0.0.1:8311/plugincircuit/static/$script"
           done
