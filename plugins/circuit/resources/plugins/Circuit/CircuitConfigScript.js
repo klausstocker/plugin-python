@@ -28,7 +28,7 @@ function configPluginCircuit(dtoString) {
     const tips = node("ul");
     for (const tip of [
         "Wählen Sie die erlaubten Bauteile aus. Die Startschaltung ist die Vorlage für die Lernenden. Zeichnen Sie die richtige Schaltung unter „Musterlösung“.",
-        "Wählen Sie ein Bauteil und klicken Sie ins Raster. Nach dem Klick auf den ersten Anschluss folgt eine gestrichelte Vorschau dem Mauszeiger. Klicken Sie auf den Zielanschluss, ins Raster für einen Knickpunkt oder auf eine Leitung für einen Abzweig.",
+        "Wählen Sie ein Symbol aus der Bauteilbibliothek rechts und klicken Sie ins Raster. Nach dem Klick auf den ersten Anschluss folgt eine gestrichelte Vorschau dem Mauszeiger. Klicken Sie auf den Zielanschluss, ins Raster für einen Knickpunkt oder auf eine Leitung für einen Abzweig.",
         "Neue Leitungen verlaufen rechtwinklig. Halten Sie beim Klick auf das Ziel Strg (auf dem Mac ⌘) gedrückt, um schräge Segmente zuzulassen.",
         "Wählen Sie ein Symbol aus. Strg+R dreht es um 90°, Strg+E spiegelt es. Auf dem Mac verwenden Sie ⌘.",
         "Die Gewichte bestimmen den Anteil an den Gesamtpunkten. Für Bauteilwerte gilt der größere Wert aus absoluter Toleranz (SI) und relativer Toleranz (% des Musterwerts).",

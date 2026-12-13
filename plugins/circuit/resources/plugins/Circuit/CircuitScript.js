@@ -5,6 +5,7 @@ var LeTToCircuit = (() => {
     const diodePath = "M0 20H18 M18 8L40 20L18 32Z M40 8V32 M40 20H60";
     const transistorPorts = [["b", 0, 20], ["c", 50, 0], ["e", 50, 40]];
     const transistorPath = "M0 20H24 M24 8V32 M24 16L50 5V0 M24 24L50 35V40";
+    const junction = {label: "Knoten", path: "M7 20H26 M34 20H53 M30 4V16 M30 16a4 4 0 1 0 0 8a4 4 0 1 0 0-8"};
     const kinds = {
         resistor: {label: "Widerstand", unit: "Ω", path: "M0 20H15 M15 12H45V28H15Z M45 20H60", value: 1000},
         capacitor: {label: "Kondensator", unit: "F", path: "M0 20H26 M26 7V33 M34 7V33 M34 20H60", value: 0.000001},
@@ -89,7 +90,7 @@ var LeTToCircuit = (() => {
                 min-width: 0;
             }
             .letto-circuit[data-plugin-dark="true"] { color-scheme: dark; }
-            .letto-circuit :is(.circuit-tools, .circuit-fields, .circuit-palette, .circuit-tabs) {
+            .letto-circuit :is(.circuit-tools, .circuit-fields, .circuit-tabs) {
                 display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
             }
             .letto-circuit .circuit-tools {
@@ -118,12 +119,26 @@ var LeTToCircuit = (() => {
             .letto-circuit :is(button, input, summary, a, .circuit-stage):focus-visible {
                 outline: 2px solid var(--circuit-accent); outline-offset: 2px;
             }
-            .letto-circuit .circuit-tools button:is(:hover:not(:disabled), [aria-pressed="true"]) {
+            .letto-circuit :is(.circuit-tools, .circuit-palette) button:is(:hover:not(:disabled), [aria-pressed="true"]) {
                 background: var(--circuit-selected);
             }
-            .letto-circuit .circuit-tools button[aria-pressed="true"] { border-color: var(--circuit-accent); }
+            .letto-circuit :is(.circuit-tools, .circuit-palette) button[aria-pressed="true"] {
+                border-color: var(--circuit-accent);
+            }
+            .letto-circuit .circuit-workspace {
+                display: flex; height: 370px; gap: 4px; margin-block: 4px;
+            }
+            .letto-circuit .circuit-palette {
+                display: flex; flex-direction: column; flex: none; gap: 4px;
+                overflow-y: auto; padding: 6px;
+                border: 1px solid var(--circuit-border); border-radius: 4px;
+                background: var(--circuit-toolbar);
+            }
+            .letto-circuit .circuit-palette button.cfg-btn {
+                display: grid; place-items: center; flex: none; min-height: 40px; padding: 4px;
+            }
             .letto-circuit .circuit-stage {
-                height: 370px; overflow: auto; margin-block: 4px;
+                flex: 1; min-width: 0; overflow: auto;
                 border: 1px solid var(--circuit-border); border-radius: 4px;
                 background: var(--circuit-bg) radial-gradient(
                     color-mix(in srgb, var(--circuit-fg) 22%, var(--circuit-bg)) 1px, transparent 1px
@@ -167,15 +182,23 @@ var LeTToCircuit = (() => {
     function mount(section, joint, initial, allowed, editable, onChange) {
         const graph = new joint.dia.Graph();
         const tools = node("div", {className: "circuit-tools"});
+        const workspace = node("div", {className: "circuit-workspace"});
         const stage = node("div", {className: "circuit-stage"});
+        const palette = node("div", {className: "circuit-palette"});
+        palette.setAttribute("role", "group");
+        palette.setAttribute("aria-label", "Bauteilbibliothek");
         const canvas = node("div", {className: "circuit-paper"});
         const status = node("p", {className: "circuit-status"});
         status.setAttribute("role", "status");
         stage.setAttribute("aria-label", "Schaltplan");
         stage.tabIndex = 0;
         stage.append(canvas);
-        if (editable) section.append(tools);
-        section.append(stage, status);
+        workspace.append(stage);
+        if (editable) {
+            section.append(tools);
+            workspace.append(palette);
+        }
+        section.append(workspace, status);
 
         const paper = new joint.dia.Paper({
             el: canvas, model: graph, gridSize: grid, clickThreshold: 4, moveThreshold: 2,
@@ -255,20 +278,23 @@ var LeTToCircuit = (() => {
             change(() => { part.value = value.value === "" ? null : value.valueAsNumber; });
         });
 
-        const palette = node("div", {className: "circuit-palette"});
-        if (editable) tools.append(palette, rotate, mirror, remove, undo, redo, cancel, valueLabel);
+        if (editable) tools.append(rotate, mirror, remove, undo, redo, cancel, valueLabel);
 
         function setAllowed(types) {
             if (!editable) return;
             palette.replaceChildren();
             actions.clear();
             for (const type of [...types.filter(type => Object.hasOwn(kinds, type)), "junction"]) {
-                const control = button(type === "junction" ? "Knoten" : kinds[type].label, () => {
+                const {label, path} = type === "junction" ? junction : kinds[type];
+                const control = button("", () => {
                     placement = placement === type ? null : type;
                     pending = null;
                     bends = [];
                     refresh();
                 });
+                control.title = label;
+                control.setAttribute("aria-label", label);
+                control.append(symbolPreview(path));
                 actions.set(type, control);
                 palette.append(control);
             }
