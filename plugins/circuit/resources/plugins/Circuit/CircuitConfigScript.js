@@ -6,22 +6,18 @@ function configPluginCircuit(dtoString) {
     const field = client.configField();
     if (!container || !field) return;
 
-    const {button, empty, kinds, node, openEditor, read, root, symbolPreview,
-        componentLimit, inputOutputKind, syncInputOutputs} = LeTToCircuit;
+    const {button, empty, kinds, node, numberInput, openEditor, read, readPublicConfig, root,
+        serviceBase, statusLine, symbolPreview, componentLimit, inputOutputKind, syncInputOutputs} = LeTToCircuit;
     const parse = client.parseJsonValue;
     const fromField = parse(field.value);
     const original = fromField?.version ? fromField : parse(dto.config || dto.params?.config) || {};
-    const availableKinds = Object.keys(kinds);
-    const allowed = new Set(original.public?.allowed || availableKinds);
-    const diagrams = {
-        starter: read(original.public?.starter) || empty(),
-        solution: read(original.solution) || empty(),
-    };
+    const {starter, allowed: allowedKinds} = readPublicConfig(original.public);
+    const allowed = new Set(allowedKinds);
+    const diagrams = {starter, solution: read(original.solution) || empty()};
     const relative = original.rules?.relative_tolerance ?? 0.05;
     const absolute = original.rules?.absolute_tolerance ?? 0;
     const weights = original.rules?.weights || {};
-    const service = client.serviceBase("/plugincircuit", dto.serviceBase, dto.params?.serviceBase,
-        dto.pluginDto?.params?.serviceBase);
+    const service = serviceBase(dto, dto.pluginDto?.params?.serviceBase);
     const helpUrl = circuitHelpUrl(service, dto.params?.serviceBase, dto.pluginDto?.params?.serviceBase);
 
     const section = root(container);
@@ -34,7 +30,9 @@ function configPluginCircuit(dtoString) {
         "Zeichnen Sie die richtige Schaltung unter „Musterlösung“. Bauteiltypen aus der Musterlösung oder Startschaltung sind automatisch erlaubt. Unter „Configuration“ können Sie weitere Typen für Lernende freigeben.",
         "Platzieren Sie Input/Output in der Musterlösung. Die Anschlüsse werden automatisch in die Startschaltung übernommen und können nur in der Musterlösung entfernt werden.",
         "Wählen Sie ein Symbol aus der Bauteilbibliothek rechts und klicken Sie ins Raster. Nach dem Klick auf den ersten Anschluss folgt eine gestrichelte Vorschau dem Mauszeiger. Klicken Sie auf den Zielanschluss, ins Raster für einen Knickpunkt oder auf eine Leitung für einen Abzweig.",
-        "Neue Leitungen verlaufen rechtwinklig. Halten Sie beim Klick auf das Ziel Strg (auf dem Mac ⌘) gedrückt, um schräge Segmente zuzulassen.",
+        "Der Editor sucht einen rechtwinkligen Weg um die Bauteile. Halten Sie beim Klick auf das Ziel Strg (auf dem Mac ⌘) gedrückt, um auch diagonale Segmente zuzulassen.",
+        "Wählen Sie eine Leitung aus und ziehen Sie daran, um einen Knickpunkt zu setzen. Verschieben Sie markierte Knickpunkte durch Ziehen oder löschen Sie sie per Doppelklick. Kleine Bögen kennzeichnen Kreuzungen ohne elektrische Verbindung.",
+        "Ziehen Sie einen Verbindungsknoten, um ihn zu verschieben. Ein Klick wählt ihn aus. Ein weiterer Klick darauf beginnt eine neue Leitung.",
         "Wählen Sie ein Symbol aus. Strg+R dreht es um 90°, Strg+E spiegelt es. Auf dem Mac verwenden Sie ⌘.",
         "Die Gewichte bestimmen den Anteil an den Gesamtpunkten. Für Bauteilwerte gilt der größere Wert aus absoluter Toleranz (SI) und relativer Toleranz (% des Musterwerts).",
     ]) {
@@ -72,8 +70,10 @@ function configPluginCircuit(dtoString) {
     rules.append(node("legend", {textContent: "Bewertung"}));
     const settings = node("div", {className: "circuit-fields"});
     rules.append(settings);
-    function number(label, initial, max = 1e15, step = "any") {
-        const input = node("input", {type: "number", value: initial, min: 0, max, step, required: true});
+    function number(label, initial, max) {
+        const input = numberInput(max);
+        input.value = initial;
+        input.required = true;
         const wrapper = node("label");
         wrapper.append(label, input);
         settings.append(wrapper);
@@ -86,8 +86,7 @@ function configPluginCircuit(dtoString) {
     const partsInput = number("Gewicht Bauteile", weights.components ?? 2);
     const topologyInput = number("Gewicht Topologie", weights.topology ?? 5);
     const valuesInput = number("Gewicht Werte", weights.values ?? 3);
-    const status = node("p", {className: "circuit-status"});
-    status.setAttribute("role", "status");
+    const status = statusLine();
 
     const panel = node("div", {className: "tab-panels circuit-editors"});
     const tabs = node("div", {className: "tab-buttons circuit-tabs"});
@@ -108,7 +107,7 @@ function configPluginCircuit(dtoString) {
         const element = panels[key] = node("div");
         panel.append(element);
         const isSolution = key === "solution";
-        const editorKinds = isSolution ? availableKinds : [...allowed];
+        const editorKinds = isSolution ? Object.keys(kinds) : [...allowed];
         const options = isSolution ? {
             editInputOutputs: true,
             canFitInputOutputs: count => count + diagrams.starter.topology.components
@@ -128,7 +127,6 @@ function configPluginCircuit(dtoString) {
     if (LeTToCircuit.createBuildInfo) {
         panels.configuration.append(LeTToCircuit.createBuildInfo(service, [
             ["Konfigurationsskript", CIRCUIT_CONFIG_SCRIPT_COMMIT_HASH],
-            ["Editorskript", LeTToCircuit.scriptBuildHash],
         ]));
     }
     panels.configuration.append(palette, rules);

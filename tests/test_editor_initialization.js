@@ -92,6 +92,51 @@ for (const plugin of ['Python', 'Cpp', 'SQL']) {
     });
 }
 
+function loadCircuit() {
+    const context = vm.createContext({window: {}, document: {}});
+    const scripts = path.join(__dirname, '..', 'plugins', 'circuit', 'resources', 'plugins', 'Circuit');
+    vm.runInContext(readFileSync(path.join(__dirname, '..', 'core', 'resources', 'plugins', 'plugintools.js'), 'utf8'), context);
+    for (const script of ['CircuitScript.js', 'CircuitConfigScript.js']) {
+        vm.runInContext(readFileSync(path.join(scripts, script), 'utf8'), context);
+    }
+    return context.LeTToCircuit;
+}
+
+test('Circuit: a missing palette allows all kinds while an empty palette stays empty', () => {
+    const circuit = loadCircuit();
+    const defaults = circuit.readPublicConfig();
+    assert.deepEqual([...defaults.allowed], Object.keys(circuit.kinds));
+    assert.deepEqual(defaults.starter, circuit.empty());
+    const starter = circuit.empty();
+    starter.topology.junctions.push('junction1');
+    const configured = circuit.readPublicConfig({allowed: [], starter: JSON.stringify(starter)});
+    assert.deepEqual([...configured.allowed], []);
+    assert.deepEqual(configured.starter, starter);
+});
+
+test('Circuit: the configuration service fallback has lower priority than both DTO addresses', () => {
+    const {serviceBase} = loadCircuit();
+    const params = {serviceBase: '/params/'};
+    assert.equal(serviceBase({serviceBase: '/direct/', params}, '/config/'), '/direct');
+    assert.equal(serviceBase({params}, '/config/'), '/params');
+    assert.equal(serviceBase({}, '/config/'), '/config');
+    assert.equal(serviceBase({}), '/plugincircuit');
+});
+
+test('Circuit: routing follows the physical side of each rotated and mirrored terminal', () => {
+    const {componentPorts} = loadCircuit();
+    const sides = (kind, position) => Object.fromEntries(componentPorts(kind, position)
+        .map(port => [port.id, port.direction]));
+    assert.deepEqual(sides('resistor', {}), {a: 'left', b: 'right'});
+    assert.deepEqual(sides('resistor', {rotation: 180}), {a: 'right', b: 'left'});
+    assert.deepEqual(sides('opamp', {rotation: 90, mirrored: true}), {
+        in_plus: 'bottom', in_minus: 'bottom', out: 'top', v_plus: 'right', v_minus: 'left',
+    });
+    assert.deepEqual(sides('potentiometer', {rotation: 270}), {a: 'bottom', b: 'top', w: 'left'});
+    const collector = componentPorts('transistor_npn', {mirrored: true}).find(port => port.id === 'c');
+    assert.deepEqual({...collector}, {id: 'c', x: 10, y: 0, direction: 'top'});
+});
+
 test('SQL: only the latest dialog initializes after shared support finishes loading', async () => {
     let finish;
     const pending = new Promise(resolve => { finish = resolve; });

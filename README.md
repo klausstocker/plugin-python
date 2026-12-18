@@ -357,8 +357,13 @@ The student page also supports `?readonly=true`. These pages use local resources
   with component-port or junction endpoints. Layout contains positions,
   rotations in 90° increments, optional component mirroring (`mirrored`),
   optional wire vertices by ID, and an optional `wire_routes` map from wire IDs
-  to `orthogonal` or `normal`. Wires without a stored mode use `normal`, which
-  joins endpoints and vertices with straight segments.
+  to `orthogonal` or `normal`. JointJS routes wires around components using
+  `manhattan` for `orthogonal` and `metro` for `normal` (also the default for
+  older wires without a stored mode). The latter allows diagonal segments.
+  The router uses the terminal directions after mirroring and rotation.
+  Only user-placed vertices are saved. The JointJS `Vertices` tool edits these
+  points on the selected wire. Crossing bridges are visual only. Dragging a
+  junction changes its layout position and keeps its electrical connections intact.
 - The teacher configuration has `version: 1`, `public`, `solution` and
   `rules`. Only the public version, palette (`allowed`) and starter circuit
   (`starter`) go to students. The answer is a circuit document.

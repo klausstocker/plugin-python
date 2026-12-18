@@ -2,16 +2,27 @@
 <p>Im Schaltungseditor können Sie Bauteile platzieren, verschieben, drehen und verbinden.
    Wählen Sie zum Platzieren ein Symbol aus der scrollbaren Bauteilbibliothek rechts.
    Der Name erscheint, wenn Sie den Mauszeiger über das Symbol halten.
+   Auf der Zeichenfläche zeigt eine blaue Vorschau, wo das Bauteil beim nächsten Klick einrastet.
    Nach dem Klick auf den ersten Anschluss folgt eine gestrichelte Vorschau dem Mauszeiger.
    Klicken Sie auf den Zielanschluss, um die Leitung zu setzen. Klicks auf die Zeichenfläche
-   setzen Knickpunkte. Neue Leitungen verlaufen rechtwinklig. Halten Sie beim Klick auf das Ziel
-   Strg (auf dem Mac ⌘) gedrückt, um schräge Segmente zuzulassen.
-   Beim Zeichnen setzt ein Klick auf eine bestehende Leitung dort einen Verbindungsknoten.
-   Mit Esc brechen Sie das Zeichnen ab oder heben die Auswahl einer Leitung auf.
+   setzen Knickpunkte. Der Editor sucht einen rechtwinkligen Weg um die Bauteile.
+   Halten Sie beim Klick auf das Ziel Strg (auf dem Mac ⌘) gedrückt, um auch
+   diagonale Segmente zuzulassen. Beim Drehen und Spiegeln ändern sich auch die
+   Richtungen, in denen die Leitungen die Anschlüsse verlassen.</p>
+<p>Wählen Sie eine Leitung aus und ziehen Sie an der gewünschten Stelle, um einen
+   Knickpunkt zu setzen. Die markierten Knickpunkte können Sie verschieben oder
+   per Doppelklick löschen. Liegen mehrere Punkte nach dem Verschieben auf einer
+   Geraden, entfernt der Editor überflüssige Knickpunkte. Die elektrische Verbindung
+   bleibt dabei erhalten. Mit Esc können Sie das Verschieben abbrechen.</p>
+<p>Beim Zeichnen setzt ein Klick auf eine bestehende Leitung dort einen Verbindungsknoten.
+   Ziehen Sie den Knoten, um ihn mit den angeschlossenen Leitungen zu verschieben.
+   Ein Klick wählt den Knoten aus. Ein weiterer Klick darauf beginnt eine neue Leitung.
+   Mit Esc brechen Sie das Zeichnen ab oder heben die Auswahl einer Leitung oder eines Knotens auf.
    Ein offener Bauteilanschluss ist als Kreis sichtbar. Bei einer einzelnen Leitung
    verschwindet der Kreis, bei mehreren Leitungen markiert ein ausgefüllter Punkt den Abzweig.
-   Leitungskreuzungen ohne Knoten sind elektrisch getrennt. Massezeichen verbinden sich
-   über das gemeinsame Bezugspotenzial.</p>
+   Ein kleiner Bogen markiert eine Kreuzung ohne elektrische Verbindung.
+   An einer Kreuzung sind die Leitungen nur dann elektrisch verbunden, wenn dort
+   ein Knoten sitzt. Massezeichen verbinden sich über das gemeinsame Bezugspotenzial.</p>
 <p>Wählen Sie ein Symbol aus, um es mit Strg+R um 90° zu drehen oder mit Strg+E
    an seiner lokalen vertikalen Achse zu spiegeln. Auf dem Mac verwenden Sie ⌘.
    Angeschlossene Leitungen folgen den Anschlüssen.</p>
