@@ -1,4 +1,7 @@
-<h1>Circuit</h1>
+<article lang="de" style="max-width: 52rem; margin: 0 auto; padding: 0.75rem; font-family: system-ui, sans-serif; line-height: 1.55;">
+<h1 style="display: flex; align-items: center; gap: 0.5rem;">
+   <img src="/plugincircuit/static/circuit-logo.png" alt="" width="44" height="44">Circuit
+</h1>
 <p>Im Schaltungseditor können Sie Bauteile platzieren, verschieben, drehen und verbinden.
    Wählen Sie zum Platzieren ein Symbol aus der scrollbaren Bauteilbibliothek rechts.
    Der Name erscheint, wenn Sie den Mauszeiger über das Symbol halten.
@@ -26,6 +29,7 @@
 <p>Wählen Sie ein Symbol aus, um es mit Strg+R um 90° zu drehen oder mit Strg+E
    an seiner lokalen vertikalen Achse zu spiegeln. Auf dem Mac verwenden Sie ⌘.
    Angeschlossene Leitungen folgen den Anschlüssen.</p>
+<h2>Konfiguration und Bewertung</h2>
 <p>Die erlaubten Bauteile sowie Gewichte und Toleranzen finden Sie im Tab „Configuration“.
    Bauteiltypen aus der Musterlösung und der Startschaltung sind automatisch erlaubt und in
    der Liste gesperrt. Über die übrigen Checkboxen geben Sie zusätzliche Bauteile frei.
@@ -33,6 +37,7 @@
    und optional Werte gemäß Gewichtung und Toleranz. Die Anschlüsse von Dioden und
    Quellen sowie Basis, Kollektor und Emitter von NPN- und PNP-Transistoren
    werden unterschieden.</p>
+<h2>Bauteile und Anschlüsse</h2>
 <p>Die Zenerdiode hat einen abgewinkelten Kathodenstrich und eine einstellbare
    Zenerspannung. Beim Potentiometer zeigt der Pfeil den Schleifer. Die beiden
    Endanschlüsse sind austauschbar, und der Wert in Ω gibt den Gesamtwiderstand an.</p>
@@ -51,8 +56,27 @@
    Anode (A) und Kathode (K) liegen im Hauptstrompfad. Der Gate-Anschluss (G) zweigt
    seitlich nahe der Kathode ab. Alle drei Anschlüsse haben bei der Bewertung eigene Rollen.
    <a href="https://ei.uni-paderborn.de/fileadmin-eim/elektrotechnik/fg/lea/Lehre/Bauelemente_LE/Dokumente/Skript_Bauelemente_LE.pdf#page=5">Universität Paderborn, Bild 1.1b</a></p>
-<h2>Versionen</h2>
-<p>Circuit 1.0 verwendet JointJS Core 4.3.5 (MPL-2.0), NetworkX 3.6.1
-   und Python 3.14.8 im Docker-Image. Versionsstand geprüft am 12. Dezember 2026.</p>
+<h2 id="bibliotheken">Bibliotheken und Versionen</h2>
+<p style="display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;">
+   <!-- Logo: https://github.com/clientIO/joint/blob/5be6f5706ae45c1e694c844c0960ff4c839e772d/examples/connector-arrows-js/assets/jointjs-logo-red.svg -->
+   <img src="/plugincircuit/static/logos/jointjs.svg" alt="JointJS" width="120" height="34"
+        style="background: white; padding: 0.4rem; border-radius: 0.35rem;">
+   <span style="flex: 1 1 16rem;">Circuit 1.0 verwendet im Browser
+   <a href="https://docs.jointjs.com/">JointJS Core 4.3.5</a> für die Darstellung der
+   Schaltzeichen, das Verschieben der Bauteile und die Leitungsführung.</span>
+</p>
 <p><a href="https://github.com/clientIO/joint/tree/7a58cfd4da6b927f6b5729e0d088c50a0f2ef36e">JointJS-Quellcode</a>
-   · <a href="/plugincircuit/static/vendor/JointJS-LICENSE">JointJS-Lizenz</a></p>
+   · <a href="/plugincircuit/static/vendor/JointJS-LICENSE">JointJS-Lizenz (MPL-2.0)</a></p>
+<h3>Server</h3>
+<ul>
+   <li><a href="https://www.python.org/">Python 3.14.8</a> ist die Laufzeit im Docker-Image
+       (geprüft am 12. Dezember 2026).</li>
+   <li><a href="https://networkx.org/">NetworkX 3.6.1</a> vergleicht die elektrischen Netze
+       der Schülerantwort mit der Musterlösung.</li>
+   <li><a href="https://fastapi.tiangolo.com/">FastAPI 0.143.0</a> stellt die Schnittstelle zu LeTTo bereit.</li>
+   <li><a href="https://www.uvicorn.org/">Uvicorn 0.54.0</a> betreibt den Webserver.</li>
+   <li><a href="https://docs.pydantic.dev/">Pydantic 2.14.0</a> prüft das Format der Schaltungen und Konfigurationen.</li>
+   <li><a href="https://pypi.org/project/httpx2/">HTTPX2 2.13.1</a> übernimmt die HTTP-Anfragen
+       zur Registrierung bei LeTTo Setup.</li>
+</ul>
+</article>

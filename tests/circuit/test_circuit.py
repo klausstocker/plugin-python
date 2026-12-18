@@ -374,3 +374,21 @@ class ApiTest(unittest.TestCase):
         image = self.client.post("/open/image", json=self.request).json()
         self.assertTrue(base64.b64decode(image["base64Image"]).startswith(b"\x89PNG"))
         self.assertEqual(self.client.get("/plugincircuit/dev/config").status_code, 404)
+
+    def test_help_lists_server_dependencies_and_serves_logos_locally(self):
+        help_page = self.client.get("/plugincircuit/help")
+        self.assertEqual(help_page.status_code, 200)
+        self.assertNotIn("tzdata", help_page.text.lower())
+        requirements = Path(__file__).resolve().parents[2] / "plugins/circuit/requirements.txt"
+        for line in requirements.read_text(encoding="utf-8").splitlines():
+            if 'sys_platform == "win32"' in line:
+                continue
+            pin = line.partition(";")[0].strip()
+            if "==" in pin:
+                self.assertIn(pin.replace("==", " ").lower(), help_page.text.lower())
+        for asset, mime in [("circuit-logo.png", "image/png"), ("logos/jointjs.svg", "image/svg+xml")]:
+            url = f"/plugincircuit/static/{asset}"
+            self.assertIn(f'src="{url}"', help_page.text)
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.headers["content-type"], mime)

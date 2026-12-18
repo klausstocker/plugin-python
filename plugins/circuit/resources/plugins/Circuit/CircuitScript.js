@@ -152,12 +152,13 @@ var LeTToCircuit = (() => {
 
     const jointVersion = "4.3.5";
     const jointAsset = `vendor/joint-${jointVersion}.min.js`;
-    const exportedJointAsset = `/images/plugins/Circuit/${jointAsset}`;
     const circuitScriptUrl = document.currentScript?.src;
     const circuitScriptLocation = circuitScriptUrl ? new URL(circuitScriptUrl) : null;
-    const adjacentJointAsset = circuitScriptLocation?.pathname.endsWith("/CircuitScript.js")
-        && /^https?:$/.test(circuitScriptLocation.protocol)
-        ? new URL(jointAsset, circuitScriptLocation).href : exportedJointAsset;
+    function localAsset(filename) {
+        return circuitScriptLocation?.pathname.endsWith("/CircuitScript.js")
+            && /^https?:$/.test(circuitScriptLocation.protocol)
+            ? new URL(filename, circuitScriptLocation).href : `/images/plugins/Circuit/${filename}`;
+    }
     const libraries = new Map();
     const installedJoint = () => window.joint?.version === jointVersion ? window.joint : null;
 
@@ -184,10 +185,10 @@ var LeTToCircuit = (() => {
         if (!libraries.has(service)) {
             const urls = new Set();
             for (const candidate of [
-                adjacentJointAsset,
+                localAsset(jointAsset),
                 `${service}/static/${jointAsset}`,
                 `/plugincircuit/static/${jointAsset}`,
-                exportedJointAsset,
+                `/images/plugins/Circuit/${jointAsset}`,
             ]) {
                 try {
                     urls.add(new URL(candidate, document.baseURI).href);
@@ -483,7 +484,11 @@ var LeTToCircuit = (() => {
             change(() => { part.value = value.value === "" ? null : value.valueAsNumber; });
         });
 
-        if (editable) tools.append(rotate, mirror, remove, undo, redo, cancel, valueLabel);
+        if (editable) {
+            const logo = node("img", {src: localAsset("circuit-logo.png"), alt: "Circuit", width: 32, height: 32});
+            logo.addEventListener("error", () => logo.remove(), {once: true});
+            tools.append(logo, rotate, mirror, remove, undo, redo, cancel, valueLabel);
+        }
 
         function setAllowed(types) {
             if (!editable) return;

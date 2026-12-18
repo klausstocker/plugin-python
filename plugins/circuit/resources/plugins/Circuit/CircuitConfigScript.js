@@ -43,6 +43,11 @@ function configPluginCircuit(dtoString) {
         target: "_blank",
         rel: "noopener noreferrer",
         textContent: "Ausführliche Circuit-Hilfe",
+    }), " · ", node("a", {
+        href: helpUrl + "#bibliotheken",
+        target: "_blank",
+        rel: "noopener noreferrer",
+        textContent: "Bibliotheken und Versionen",
     }));
 
     const palette = node("fieldset");
