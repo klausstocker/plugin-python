@@ -304,7 +304,7 @@ class ApiTest(unittest.TestCase):
         self.app = create_app(settings=settings, plugins=[PluginCircuit], logger=logging.getLogger(__name__))
         self.client = TestClient(self.app)
         self.addCleanup(self.client.close)
-        self.request = {"typ": "Circuit", "name": "c", "config": json.dumps(config())}
+        self.request = {"typ": "Circuit", "name": "Plugin1", "config": json.dumps(config())}
 
     def assert_public(self, dto):
         self.assertEqual(set(json.loads(base64.b64decode(dto["jsonData"]))), {"allowed", "starter", "version"})
@@ -312,9 +312,13 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(set(json.loads(dto["params"]["config"])), {"allowed", "starter", "version"})
 
     def test_public_dtos_and_preview(self):
+        request = dict(self.request, q={"id": 42}, nr=3)
         for path in ("/open/loadplugindto", "/open/reloadplugindto", "/plugincircuit/api/open/reloadplugindto"):
             with self.subTest(path=path):
-                self.assert_public(self.client.post(path, json=self.request).json())
+                dto = self.client.post(path, json=request).json()
+                self.assertEqual(dto["tagName"], "42_Plugin1_3")
+                self.assertEqual(dto["params"]["serviceBase"], "/plugincircuit")
+                self.assert_public(dto)
         forged = dict(self.request, pluginDto={"jsonData": base64.b64encode(self.request["config"].encode()).decode()})
         preview = html.unescape(self.client.post("/open/gethtml", json=forged).text)
         self.assertIn("initPluginCircuit", preview)
@@ -328,6 +332,8 @@ class ApiTest(unittest.TestCase):
         info = self.client.post("/open/configurationinfo", json=teacher).json()
         self.assertEqual(info["javaScriptMethode"], "configPluginCircuit")
         result = self.client.post("/open/setconfigurationdata", json=dict(teacher, configuration=teacher["config"])).json()
+        self.assertEqual(result["typ"], "Circuit")
+        self.assertEqual(result["name"], "Plugin1")
         self.assertEqual(result["config"], teacher["config"])
         self.assert_public(result["pluginDto"])
         self.assertEqual(self.client.post("/open/getconfiguration", json=teacher).text, teacher["config"])
