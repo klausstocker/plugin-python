@@ -418,10 +418,12 @@ var LeTToCircuit = (() => {
         const undo = button("Rückgängig", () => restore(undoStack, redoStack));
         const redo = button("Wiederholen", () => restore(redoStack, undoStack));
         const cancel = button("Abbrechen", () => {
-            pending = placement = null;
+            selected = pending = placement = null;
             bends = [];
             refresh("Auswahl aufgehoben.");
         });
+        cancel.setAttribute("aria-keyshortcuts", "Escape");
+        cancel.title = "Auswahl aufheben oder Zeichnen abbrechen (Esc)";
         const value = node("input", {type: "number", min: "0", max: "1e15", step: "any"});
         const valueLabel = node("label");
         const unit = node("span");
@@ -466,7 +468,8 @@ var LeTToCircuit = (() => {
             remove.disabled = !selected || isLockedInputOutput(part);
             undo.disabled = !undoStack.length;
             redo.disabled = !redoStack.length;
-            cancel.disabled = !pending && !placement;
+            const wireSelected = selected && graph.getCell(selected)?.isLink();
+            cancel.disabled = !pending && !placement && !wireSelected;
             const symbol = part && kinds[part.kind]?.unit;
             valueLabel.hidden = !symbol;
             value.disabled = !symbol;
@@ -700,6 +703,7 @@ var LeTToCircuit = (() => {
 
         paper.on("blank:pointerclick", (event, x, y) => {
             if (!editable) return;
+            stage.focus({preventScroll: true});
             if (!placement) {
                 if (pending && bends.length < 32) bends.push(point(x, y));
                 selected = null;
@@ -758,6 +762,7 @@ var LeTToCircuit = (() => {
         });
         paper.on("link:pointerclick", (view, event, x, y) => {
             if (!editable) return;
+            stage.focus({preventScroll: true});
             selected = view.model.id;
             if (!pending && placement !== "junction") { refresh(); return; }
             if (diagram.topology.junctions.length >= 80 || diagram.topology.wires.length + (pending ? 2 : 1) > 160) {
@@ -790,7 +795,22 @@ var LeTToCircuit = (() => {
             });
         });
 
+        // Consume the whole keystroke before LeTTo's dialog handles Escape.
+        let handlingEscape = false;
+        function handleEscape(event) {
+            if (event.key !== "Escape") return;
+            const firstPress = event.type === "keydown" && !event.repeat;
+            if (firstPress) handlingEscape = !cancel.disabled && event.composedPath().includes(section);
+            if (!handlingEscape) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            if (firstPress) cancel.click();
+            if (event.type === "keyup") handlingEscape = false;
+        }
+
         if (editable) {
+            window.addEventListener("keydown", handleEscape, true);
+            window.addEventListener("keyup", handleEscape, true);
             stage.addEventListener("pointermove", updateWirePreview);
             stage.addEventListener("pointerleave", () => {
                 previewPointer = null;
@@ -804,7 +824,6 @@ var LeTToCircuit = (() => {
         }
         stage.addEventListener("keydown", event => {
             if (!editable) return;
-            if (event.key === "Escape") cancel.click();
             if (event.key === "Delete") remove.click();
             if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
                 event.preventDefault();
@@ -825,6 +844,8 @@ var LeTToCircuit = (() => {
             if (section.isConnected) return;
             lifecycle.disconnect();
             resizeObserver.disconnect();
+            window.removeEventListener("keydown", handleEscape, true);
+            window.removeEventListener("keyup", handleEscape, true);
             paper.remove();
         });
         lifecycle.observe(document.documentElement, {childList: true, subtree: true});
