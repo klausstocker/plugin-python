@@ -11,7 +11,7 @@ from typing import ClassVar, Optional
 
 from core.dto import (
     ConfigurationMode, ImageBase64Dto, ImageInfoDto, JavascriptLibrary,
-    PluginAnswerDto, PluginDto, PluginGeneralInfo, PluginQuestionDto, PluginScoreInfoDto, ToleranzDto, VarHashDto,
+    PluginAnswerDto, PluginDto, PluginGeneralInfo, PluginQuestionDto, PluginRenderResultRequestDto, PluginScoreInfoDto, ToleranzDto, VarHashDto,
 )
 from core.preview import editor_preview
 from core.static_resources import read_resource_text
@@ -22,6 +22,9 @@ class BasePlugin(ABC):
     CONFIG_MODEL: type[BaseModel]
     dev_example: ClassVar[Callable[[], dict] | None] = None
     dev_config_scripts: ClassVar[tuple[str, ...]] = ()
+    dev_uses_jquery = True
+    dev_student_hint: ClassVar[str | None] = None
+    IMAGE_TEMPLATE_LABEL = "Code-Editor"
     RESOURCE_NAME: str
     SERVICEPATH: str
     VERSION: str
@@ -132,6 +135,9 @@ class BasePlugin(ABC):
     def get_html(self, params: str, q: Optional[PluginQuestionDto], plugin_dto=None) -> str:
         return editor_preview(self.RESOURCE_NAME, self.SERVICEPATH, self.config, plugin_dto,
                               init_js=self.INIT_JS, public_config=self.preview_config)
+
+    def render_result(self, req: PluginRenderResultRequestDto) -> str:
+        return self.get_html("", None, req.pluginDto)
 
     def get_angabe(self) -> str:
         return "Here part or the whole 'Angabe' will be dsiplayed"

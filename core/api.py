@@ -42,7 +42,7 @@ from core.settings import ServiceSettings
 from core.static_resources import install_static_resources, sync_resources_for_webserver
 
 
-def mount_internal_open(router_prefix: str, registry, configurations, logger, log_dataset_transfer) -> APIRouter:
+def mount_internal_open(router_prefix: str, registry, configurations, log_dataset_transfer) -> APIRouter:
     r = APIRouter(prefix=router_prefix)
 
     @r.get("/pluginlist")
@@ -82,15 +82,9 @@ def mount_internal_open(router_prefix: str, registry, configurations, logger, lo
 
     @r.post("/imagetemplates")
     def image_templates(req: PluginRequestDto):
-        """# PluginPython.getImageTemplates returns Vector<String[]>
-            Liefert eine Liste aller möglichen Varianten von Bildern
-            Element 0 : beschreibender Text
-            Element 1 : PIG Tag
-            Element 2 : Hilfetext
-            @return Liefert eine Liste aller möglichen Varianten von Bildern
-        """
-        logger.debug(f'imagetemplates: {req}')
-        return [["Code-Editor", f'[PIG {req.name} ""]', "Code-Editor"]]
+        plugin = registry.plugins.get(req.typ or "")
+        label = plugin.IMAGE_TEMPLATE_LABEL if plugin else BasePlugin.IMAGE_TEMPLATE_LABEL
+        return [[label, f'[PIG {req.name} ""]', label]]
 
     @r.post("/score", response_model=PluginScoreInfoDto)
     def score(req: PluginScoreRequestDto):
@@ -150,7 +144,7 @@ def mount_internal_open(router_prefix: str, registry, configurations, logger, lo
             return PluginRenderDto(source="")
         if req.tex:
             return PluginRenderDto(source="")
-        return PluginRenderDto(source=pi.get_html("", None, req.pluginDto))
+        return PluginRenderDto(source=pi.render_result(req))
 
     # Liefert die Informationen welche notwendig sind um einen Konfigurationsdialog zu starten<br>
     # Ist die configurationID gesetzt wird eine Konfiguration gestartet und damit auch die restlichen Endpoints für die Konfiguration aktiviert.
@@ -362,9 +356,10 @@ def create_app(
             install_dev_ui(
                 app, plugin.SERVICEPATH, plugin.RESOURCE_NAME, example=plugin.dev_example,
                 init_js=plugin.INIT_JS, config_js=plugin.CONFIG_JS, config_scripts=plugin.dev_config_scripts,
+                uses_jquery=plugin.dev_uses_jquery, student_hint=plugin.dev_student_hint,
             )
     for prefix in ("/open", f"{settings.service_path}/open"):
-        app.include_router(mount_internal_open(prefix, registry, configurations, logger, log_dataset_transfer))
+        app.include_router(mount_internal_open(prefix, registry, configurations, log_dataset_transfer))
 
     extern_router = APIRouter(prefix=settings.external_open)
 

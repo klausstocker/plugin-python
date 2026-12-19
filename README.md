@@ -277,11 +277,12 @@ working directory. By default, both scripts build these images for the local Doc
 
 - `klausstocker/python-cpp-plugin:latest`
 - `klausstocker/python-cpp-plugin-jobe:latest`
+- `klausstocker/circuit-plugin:latest`
 
-Pass `plugin` or `jobe` to build and push only that image, for example
+Pass `plugin`, `jobe`, or `circuit` to build and push only that image, for example
 `build.bat plugin` or `bash build.sh jobe`. The optional `--no-push` flag can
 appear before or after the image argument, for example `bash build.sh jobe --no-push`.
-Omit the image argument to build both images.
+Omit the image argument to build all three images.
 
 Docker must be running with Linux container support. Git supplies the plugin's
 build hash. A source archive without `.git` uses `unknown` as the build hash.
@@ -319,9 +320,132 @@ bash build.sh                  # Windows: .\build.bat
 git push origin v1.2.3         # Records the release tag on GitHub
 ```
 
-This publishes `:v1.2.3` and `:latest` for both repositories. Local scripts build
+This publishes `:v1.2.3` and `:latest` for all three image repositories. Local scripts build
 only the Docker engine's platform; the validation workflow checks AMD64 and
 ARM64 but does not publish multi-platform manifests.
+
+## Circuit plugin
+
+Circuit is an independent LeTTo plugin built on the shared Core. It uses an
+SVG editor with locally bundled JointJS and grades in Python. Its palette
+includes resistors, potentiometers, capacitors, inductors, diodes, Zener diodes,
+NPN and PNP transistors, operational amplifiers, thyristor-style controlled
+current valves, voltage and current sources, Input/Output terminals, ports, and ground.
+Teachers configure the palette, starter circuit, reference circuit, weights and
+tolerances. Students wire terminals and junctions, enter values in SI units, and
+can undo or redo edits. A saved submission can also be rendered read-only.
+
+Circuit 1.0 marks the positive pin of voltage sources with a red plus and the
+outgoing pin of current sources with a red arrow. Both belong to pin `a` and
+follow rotation and mirroring. New sources and capacitors start vertically.
+Saved orientations are preserved. See the [Circuit verification report](plugins/circuit/Pruefbericht.md)
+for comparisons with the 15 Schaltungslabor examples.
+
+### Local development
+
+Use Python 3.14 and install only Circuit's requirements. From the repository root:
+
+```bash
+python -m pip install -r plugins/circuit/requirements.txt
+python -m unittest discover -s tests/circuit
+PLUGIN_REGISTER_ON_READY=false PLUGIN_DEV_UI=true \
+  python -m uvicorn plugins.circuit.main:app --host 127.0.0.1 --port 8210
+```
+
+With the standalone development UI enabled, the teacher dialog is available at
+`/plugincircuit/dev/config` and the student editor at `/plugincircuit/dev/student`.
+The student page also supports `?readonly=true`. These pages use local resources.
+
+### Version 1 circuit and grading contract
+
+- Circuit documents contain `version`, `topology` and `layout`. Topology
+  contains components with a kind, optional `label` and optional SI value, junction IDs, and wires
+  with component-port or junction endpoints. Layout contains positions,
+  rotations in 90° increments, optional component mirroring (`mirrored`),
+  optional wire vertices by ID, and an optional `wire_routes` map from wire IDs
+  to `orthogonal` or `normal`. Missing modes default to `orthogonal`. The editor
+  tries clear straight tracks, elbows and two-bend routes around symbols,
+  junctions and captions, preferring fewer crossings, then fewer bends and
+  shorter distances. JointJS `manhattan` handles more complex routes.
+  Ctrl-click (⌘-click on macOS) selects `normal`, which allows diagonals via
+  JointJS `metro`. Clear straight sections between waypoints are simplified.
+  The router uses the terminal directions after mirroring and rotation.
+  Only user-placed vertices are saved. The JointJS `Vertices` tool edits these
+  points on the selected wire. Crossing bridges are visual only. Dragging a
+  junction changes its layout position and keeps its electrical connections intact.
+- The teacher configuration has `version: 1`, `public`, `solution` and
+  `rules`. Students receive the public version, palette (`allowed`), starter circuit
+  (`starter`) and flags `edit_labels` and `edit_values` derived from the weights.
+  A zero weight hides the corresponding data from students. The editor generates
+  generic designators such as R1 and R2 when labels are disabled.
+  The answer is a circuit document. SI prefixes affect display and input only.
+- The internal LeTTo score request supplies `antwort` (or
+  `answerDto.answerText`), the complete teacher configuration in `config` and
+  the question's maximum in `grade`. Every score is computed from its request.
+- Validated wires define nets. Ground symbols share a global reference.
+  Crossing wires connect only through an explicit junction. Resistor,
+  capacitor and inductor terminals are interchangeable. The terminals on diodes,
+  Zener diodes, voltage and current sources, transistors and current valves have distinct roles.
+  Potentiometer ends are interchangeable, and port `w` is the wiper. Current
+  valves store anode, cathode and gate as ports `a`, `b` and `g`, respectively.
+  Operational amplifiers distinguish both inputs, the output and both supply rails,
+  and support direct output-to-input feedback.
+  Input/Output terminals and ports (`kind: "terminal"`) with `fixed: true` are
+  copied from the solution to the starter and retain their identity for grading.
+  Ports have one pin `a` and an optional label. A fixed port keeps its public
+  name even at zero label weight. Free ports default to `fixed: false`, can
+  be placed independently, and have no visible name at zero label weight.
+  An electrical match ignores other object IDs,
+  layout, wire routing and subdivisions of the same net.
+- The default relative weights for inventory, topology, values and labels are 2, 5, 3 and 0.
+  Values and case-sensitive labels score only when topology matches. Interchangeable
+  components use the highest-scoring consistent assignment for both criteria.
+  Numeric comparison uses the greater
+  of the absolute SI tolerance and the relative tolerance times the magnitude
+  of the reference value. The default relative tolerance is 5%. A search limit
+  returns `NichtEntschieden` for unusually ambiguous submissions.
+
+### Circuit image and LeTTo integration
+
+```bash
+DOCKER_DEFAULT_PLATFORM=linux/amd64 bash build.sh circuit --no-push
+```
+
+On Windows use `build.bat circuit --no-push`. The image name is
+`klausstocker/circuit-plugin`. It includes the shared Core and starts one
+`CircuitPlugin` container on port 8080. Enable the separate
+`yml/docker-service-plugincircuit.yml` in the LeTTo environment and include
+`proxy/plugincircuit.conf` in the LeTTo Nginx server block. The combined
+Circuit and Programming installation has three containers, including Jobe.
+
+Circuit expects the existing `nw-letto` network. Both Compose projects can use
+the same LeTTo `.env` with `TIMEZONE`, `SERVICE_USER_PASSWORD`, `LETTO_SETUP_URI`,
+`SERVER_NAME` and `PLUGIN_REGISTER_ON_READY`. Circuit also picks up
+`PLUGIN_DEV_UI`, `PLUGIN_MEMORY_LIMIT` and
+`PLUGIN_PYTHON_LOG_LEVEL`. Set `CIRCUIT_DEV_UI`, `CIRCUIT_MEMORY_LIMIT` or
+`PLUGIN_CIRCUIT_LOG_LEVEL` to override those values for Circuit.
+
+Use `CIRCUIT_IMAGE_TAG` to deploy the Circuit image independently. Set
+`CIRCUIT_URI_INTERN` or `CIRCUIT_URI_EXTERN` when Circuit needs a custom
+service address. The default public origin comes from `SERVER_NAME`.
+The default internal URL is `http://CircuitPlugin.nw-letto:8080/open`.
+Keep the internal `/open` interface on the trusted LeTTo network. Setup
+registers Circuit as an internal service. The browser-facing
+proxy uses an allowlist for assets, help, ping and public DTO/metadata routes.
+Keep the effective `PLUGIN_DEV_UI` value set to `false` on deployed instances.
+
+Circuit runs as UID/GID `10001:10001` with a read-only filesystem and no
+volumes. LeTTo receives the editor scripts through `generalinfo`. The plugin
+serves JointJS, logos and other assets under `/plugincircuit/static/`.
+Docker collects the logs and rotates up to three 2 MB files per container.
+When upgrading, deploy the matching image and Compose file together. Existing
+exported files and logs on the host are left untouched.
+
+For a local standalone start without LeTTo Setup, create the `nw-letto` Docker
+network if needed, set `PLUGIN_REGISTER_ON_READY=false`, and start the Circuit
+Compose project. From inside the container, check
+`GET http://127.0.0.1:8080/plugincircuit/ping` for `pong` and
+`GET http://127.0.0.1:8080/open/pluginlist` for `["Circuit"]`.
 
 ## Start or update production services (Linux)
 
@@ -345,6 +469,35 @@ automatic rollback. Persistent volumes and bind mounts are retained. Other
 services are not stopped. Docker Compose with `--wait` support is required.
 Run with an account that can access Docker; for private repositories, first
 run `docker login` as that account.
+
+### Start or update Circuit
+
+Install `yml/docker-service-plugincircuit.yml` alongside the existing LeTTo
+`.env` in `/opt/letto/docker/compose/letto/` and include
+`proxy/plugincircuit.conf` in the LeTTo Nginx server configuration.
+With the existing LeTTo network `nw-letto`, run directly from that directory:
+
+```bash
+docker compose -f docker-service-plugincircuit.yml up -d
+docker compose -f docker-service-plugincircuit.yml logs -f
+```
+
+In a dedicated directory with the file named `compose.yaml`, use
+`docker compose up -d`. No initialization script or host directories are required.
+For updates, pull the desired image before running `up` again.
+The optional startup script also creates the network if missing and waits for
+the health check:
+
+```bash
+bash start-circuit.sh
+# Optional alternative deployment directory:
+bash start-circuit.sh /path/to/compose-directory
+```
+
+The script pulls the image selected by `CIRCUIT_IMAGE_TAG` (`latest` by default)
+before recreating only `circuitplugin`. A failed health check returns a nonzero exit code and
+prints the Circuit logs. Use the same Compose project name as the existing
+deployment when updating.
 
 ## Free Docker disk space
 
@@ -799,7 +952,8 @@ Externe Open-API (wie Java `@RequestMapping("/pluginpython/api/open")`):
 
 
 ## Build-/Commit-Anzeige im Konfigurationsdialog
-- Der Konfigurationsdialog zeigt den direkt im JavaScript eingebetteten Build-Hash und den vom Backend-Endpunkt `GET /pluginpython/buildhash` gemeldeten Hash im Tab `Configuration` an. Wenn beide Werte abweichen, werden beide rot markiert.
+- Die Konfigurationsdialoge von Python und C++ vergleichen im Tab `Configuration` den eingebetteten Skript-Hash mit dem Build-Hash des jeweiligen Backends.
+- Circuit zeigt die Plugin-Version und die Hashes beider Skripte und des Servers ausschließlich im Tab `Configuration` der Lehrkraft. Abweichungen werden rot markiert. Der Docker-Build setzt den Commit in beide Circuit-Skripte ein. Version und Server-Hash kommen von `GET /plugincircuit/buildhash`. Schülereditor, Vorschau und Ergebnis laden keine Build-Informationen.
 - Der JavaScript-Wert steht als String direkt in `plugins/programming/resources/plugins/Python/PythonConfigScript.js` (`PYTHON_CONFIG_SCRIPT_COMMIT_HASH`) und wird nicht vom Python-Backend in die JavaScript-Parameter injiziert; der Backend-Endpunkt liest denselben Build-Wert aus `PLUGIN_BUILD_HASH`.
 - Automatische Aktualisierung:
   1. `build.bat` läuft relativ zu seinem eigenen Verzeichnis (`%~dp0`) und fragt Git nur ab, wenn dort `.git` existiert. Dadurch wird `fatal: Needed a single revision` vermieden, wenn das Skript außerhalb eines Git-Checkouts liegt.

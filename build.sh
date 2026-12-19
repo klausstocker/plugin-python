@@ -3,12 +3,12 @@ set -euo pipefail
 
 no_push=false
 target=
-usage() { echo 'Usage: bash build.sh [jobe|plugin] [--no-push]'; }
+usage() { echo 'Usage: bash build.sh [jobe|plugin|circuit] [--no-push]'; }
 for arg in "$@"; do
     case "$arg" in
         --no-push) no_push=true ;;
         --help|-h) usage; exit 0 ;;
-        jobe|plugin)
+        jobe|plugin|circuit)
             if [[ -n "$target" ]]; then usage >&2; exit 1; fi
             target="$arg"
             ;;
@@ -40,11 +40,12 @@ if (( ${#tags[@]} )) && [[ "$no_push" == false ]]; then
     fi
 fi
 
-images=(klausstocker/python-cpp-plugin klausstocker/python-cpp-plugin-jobe)
-files=(plugins/programming/Dockerfile jobe/Dockerfile)
+images=(klausstocker/python-cpp-plugin klausstocker/python-cpp-plugin-jobe klausstocker/circuit-plugin)
+files=(plugins/programming/Dockerfile jobe/Dockerfile plugins/circuit/Dockerfile)
 case "$target" in
     plugin) images=("${images[0]}"); files=("${files[0]}") ;;
     jobe) images=("${images[1]}"); files=("${files[1]}") ;;
+    circuit) images=("${images[2]}"); files=("${files[2]}") ;;
 esac
 for i in "${!images[@]}"; do
     echo "Building ${images[$i]}:latest (commit $hash)"

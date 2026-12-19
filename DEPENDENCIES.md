@@ -5,7 +5,7 @@ sqlparse 0.6.0 was added and checked against PyPI on 2026-10-17.
 All direct Python package pins below are the latest stable, non-yanked releases
 on that date. Install them with Python 3.14.
 
-All plugin types share one plugin service. Jobe is the separate execution
+Python, C++ and SQL share the Programming service. Jobe is the separate execution
 service for student code and teacher tests. The table distinguishes where each
 dependency is installed or loaded; installation in the plugin service does not
 make a library available to student code in Jobe.
@@ -174,3 +174,29 @@ The Programming image uses `plugins/programming/Dockerfile` with the repository
 root as the build context. It copies in the LeTTo service code from `core/` and
 the application and resources from `plugins/programming/`. The dependency pins,
 Jobe Dockerfile, and installed `shared` package name remain the same.
+
+## Circuit
+
+Circuit runs independently of the Programming and Jobe services. The AMD64
+Circuit image was verified on 2026-12-12 with Python 3.14.8 on Debian Trixie slim.
+Direct Python dependencies are pinned in `plugins/circuit/requirements.txt`.
+
+| Component | Version | Purpose |
+| --- | --- | --- |
+| [FastAPI](https://fastapi.tiangolo.com/) | 0.143.0 | Shared LeTTo API |
+| [Uvicorn](https://www.uvicorn.org/) | 0.54.0 | ASGI server |
+| [Pydantic](https://docs.pydantic.dev/) | 2.14.0 | DTO and circuit validation |
+| [HTTPX2](https://pypi.org/project/httpx2/) | 2.13.1 | LeTTo Setup registration |
+| [NetworkX](https://networkx.org/) | 3.6.1 | Net construction and graph isomorphism |
+| [tzdata](https://pypi.org/project/tzdata/) | 2026.5 | Windows development timezone data |
+| [JointJS Core](https://www.npmjs.com/package/@joint/core) | 4.3.5 | Bundled SVG editor library, MPL-2.0 |
+
+JointJS is the unmodified browser distribution from npm `@joint/core@4.3.5`.
+Corresponding source is available in the
+[JointJS v4.3.5 upstream repository](https://github.com/clientIO/joint/tree/7a58cfd4da6b927f6b5729e0d088c50a0f2ef36e).
+To upgrade, extract `package/dist/joint.min.js` and `package/LICENSE` from the
+versioned npm tarball into `plugins/circuit/resources/plugins/Circuit/vendor/`.
+Rename the script to include the new version and update the browser loader,
+asset checks and Circuit help. Update the Python pins and the Circuit Dockerfile
+for backend or runtime upgrades, then run the Circuit tests and rebuild both
+target architectures.
