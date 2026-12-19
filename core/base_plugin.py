@@ -11,7 +11,8 @@ from typing import ClassVar, Optional
 
 from core.dto import (
     ConfigurationMode, ImageBase64Dto, ImageInfoDto, JavascriptLibrary,
-    PluginAnswerDto, PluginDto, PluginGeneralInfo, PluginQuestionDto, PluginRenderResultRequestDto, PluginScoreInfoDto, ToleranzDto, VarHashDto,
+    PluginAnswerDto, PluginConfigurationInfoDto, PluginDto, PluginGeneralInfo, PluginQuestionDto,
+    PluginRenderResultRequestDto, PluginScoreInfoDto, ToleranzDto, VarHashDto,
 )
 from core.preview import editor_preview
 from core.static_resources import read_resource_text
@@ -33,6 +34,8 @@ class BasePlugin(ABC):
     INIT_JS: str
     CONFIG_JS: str
     PLUGIN_TYPE: str
+    USE_MVARS = True
+    CALC_MAXIMA = False
 
     def client_config(self, config: str | None, question: PluginQuestionDto | None = None) -> str | None:
         """Return the configuration sent in load and reload responses."""
@@ -109,10 +112,20 @@ class BasePlugin(ABC):
             version=self.VERSION,
             wikiHelp="Plugins",
             help=help_text,
+            useMVars=self.USE_MVARS,
             pluginType=self.PLUGIN_TYPE,
             initPluginJS=self.INIT_JS,
             javaScript=True,
             javascriptLibrariesLocal=libs_local
+        )
+
+    def plugin_configuration_info(self, configuration_id: str) -> PluginConfigurationInfoDto:
+        return PluginConfigurationInfoDto(
+            configurationID=configuration_id,
+            configurationMode=self.configurationMode,
+            useMVars=self.USE_MVARS,
+            calcMaxima=self.CALC_MAXIMA,
+            javaScriptMethode=self.CONFIG_JS,
         )
 
     def get_image_base64(self, params: str, q: Optional[PluginQuestionDto]) -> ImageBase64Dto:

@@ -119,20 +119,7 @@ class ConfigurationStore:
             state.pluginConfigDto.params["help"] = read_resource_text(state.pluginPython.DETAILED_HELPFILE)
             state.pluginConfigDto.params["serviceBase"] = state.pluginPython.SERVICEPATH
 
-            state.pluginConfigurationInfoDto = PluginConfigurationInfoDto(
-                configurationID=configuration_id,
-                configurationMode=state.pluginPython.configurationMode,
-                useQuestion=True,
-                useVars=True,
-                useCVars=True,
-                useMaximaVars=True,
-                useMVars=True,
-                addDataSet=True,
-                calcMaxima=True,
-                externUrl=False,
-                javaScriptMethode=state.pluginPython.CONFIG_JS,
-                configurationUrl=self.settings.external_uri or "",
-            )
+            state.pluginConfigurationInfoDto = state.pluginPython.plugin_configuration_info(configuration_id)
 
         if state.questionDto is not None:
             state.pluginConfigDto.params["vars"] = (

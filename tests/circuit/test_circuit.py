@@ -651,6 +651,25 @@ class ApiTest(unittest.TestCase):
         self.assertNotIn("0.000123456", preview)
         self.assertNotIn("solution", preview)
 
+    def test_maxima_flags_in_registration_and_teacher_dialog(self):
+        for prefix in ("/open", "/plugincircuit/api/open"):
+            single = self.client.post(prefix + "/generalinfo", json="Circuit").json()
+            listed = self.client.get(prefix + "/generalinfolist").json()["pluginInfos"][0]
+            for meta in (single, listed):
+                self.assertIs(meta["math"], False)
+                for flag in ("useVars", "useCVars", "useVarsMaxima", "useMVars"):
+                    self.assertIs(meta[flag], True, (prefix, flag))
+
+        for cid in ("", "maxima-dialog"):
+            request = dict(self.request, configurationID=cid)
+            info = self.client.post("/open/configurationinfo", json=request).json()
+            for flag in ("useQuestion", "useVars", "useCVars", "useMaximaVars", "useMVars", "calcMaxima"):
+                self.assertIs(info[flag], True, (cid, flag))
+            self.assertFalse(info["addDataSet"])
+            if cid:
+                state = self.app.state.plugin_configurations.get_configuration_state(cid)
+                self.assertEqual(state.pluginConfigurationInfoDto.model_dump(mode="json"), info)
+
     def test_configuration_state_and_stateless_score(self):
         teacher = dict(self.request, configurationID="teacher-dialog")
         info = self.client.post("/open/configurationinfo", json=teacher).json()

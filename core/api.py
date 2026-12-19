@@ -169,7 +169,7 @@ def mount_internal_open(router_prefix: str, registry, configurations, log_datase
 
         cid = req.configurationID or ""
         if cid:
-            configurations.create_or_update_configuration_state(
+            state = configurations.create_or_update_configuration_state(
                 configuration_id=cid,
                 typ=req.typ or "",
                 name=req.name or "",
@@ -178,21 +178,9 @@ def mount_internal_open(router_prefix: str, registry, configurations, log_datase
                 question_dto=None,
                 timeout=req.timeout or 300,
             )
+            return state.pluginConfigurationInfoDto
 
-        return PluginConfigurationInfoDto(
-            configurationID=cid,
-            configurationMode=pi.configurationMode,
-            useQuestion=True,
-            useVars=True,
-            useCVars=True,
-            useMaximaVars=True,
-            useMVars=True,
-            addDataSet=False,
-            calcMaxima=False,
-            externUrl=False,
-            javaScriptMethode=pi.CONFIG_JS,
-            configurationUrl="", # URL mode not implemented here
-        )
+        return pi.plugin_configuration_info(cid)
 
     @r.post("/setconfigurationdata", response_model=PluginConfigDto)
     def set_configuration_data(req: PluginSetConfigurationDataRequestDto):
