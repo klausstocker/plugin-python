@@ -114,6 +114,51 @@ test('Circuit: a missing palette allows all kinds while an empty palette stays e
     assert.deepEqual(configured.starter, starter);
 });
 
+test('Circuit: generated designators reserve existing labels and share prefixes across transistor types', () => {
+    const {empty, prepareComponents, readPublicConfig} = loadCircuit();
+    const diagram = empty();
+    const parts = diagram.topology.components = [
+        {kind: 'resistor', value: 500}, {kind: 'resistor', label: 'R1'},
+        {kind: 'transistor_pnp'}, {kind: 'transistor_npn'}, {kind: 'inductor', label: 'Coil', value: 0.1},
+    ];
+    prepareComponents(diagram);
+    assert.deepEqual(parts.map(p => p.label), ['R2', 'R1', 'T1', 'T2', 'Coil']);
+    prepareComponents(diagram, readPublicConfig({edit_labels: true, edit_values: false}));
+    assert.equal(parts[4].label, 'Coil');
+    assert.ok(parts.every(p => !('value' in p)));
+    prepareComponents(diagram, readPublicConfig({}));
+    assert.deepEqual(parts.map(p => p.label), ['R2', 'R1', 'T1', 'T2', 'L1']);
+});
+
+test('Circuit: generic labels survive gaps and repair duplicates without renumbering other parts', () => {
+    const {empty, prepareComponents, readPublicConfig} = loadCircuit();
+    const diagram = empty();
+    const parts = diagram.topology.components = [
+        {kind: 'resistor', label: 'R8'}, {kind: 'potentiometer', label: 'R8'},
+        {kind: 'resistor', label: 'R3'}, {kind: 'inductor', label: 'R7'},
+    ];
+    const settings = readPublicConfig({});
+    prepareComponents(diagram, settings);
+    assert.equal(parts[0].label, 'R8');
+    assert.equal(parts[2].label, 'R3');
+    assert.match(parts[3].label, /^L\d+$/);
+    assert.equal(new Set(parts.map(p => p.label)).size, parts.length);
+    parts.splice(1, 1);
+    const saved = parts.map(p => p.label);
+    prepareComponents(diagram, settings);
+    assert.deepEqual(parts.map(p => p.label), saved);
+});
+
+test('Circuit: SI prefixes preserve the stored base value', () => {
+    const {displayValue, scaleValue} = loadCircuit();
+    for (const [value, unit, expected] of [[0.1, 'H', '100 mH'], [1e-6, 'F', '1 µF'],
+        [4.7e-9, 'F', '4.7 nF'], [1500, 'Ω', '1.5 kΩ'], [0, 'A', '0 A'], [1e-12, 'F', '1 pF']]) {
+        const shown = displayValue(value, unit);
+        assert.equal(shown.number + ' ' + shown.unit, expected);
+        assert.equal(scaleValue(shown.number, shown.power), value);
+    }
+});
+
 test('Circuit: the configuration service fallback has lower priority than both DTO addresses', () => {
     const {serviceBase} = loadCircuit();
     const params = {serviceBase: '/params/'};

@@ -140,6 +140,60 @@ class EvaluationTest(unittest.TestCase):
         values_disabled["rules"]["weights"] = {"components": 0, "topology": 1, "values": 0}
         self.assertEqual(self.score(actual, values_disabled).punkteIst, 10)
 
+    def test_labels_and_values_can_be_graded_independently(self):
+        teacher = config()
+        parts = teacher["solution"]["topology"]["components"]
+        for component, label in zip(parts, ["U1", "Rin", "GND1"]):
+            component["label"] = label
+        teacher["rules"]["weights"] = {"components": 1, "topology": 3, "values": 2, "labels": 4}
+        actual = renamed_circuit()
+        for component, expected in zip(actual["topology"]["components"], parts):
+            component["label"] = expected["label"]
+        self.assertEqual(self.score(actual, teacher).punkteIst, 10)
+        load = actual["topology"]["components"][1]
+        load["label"] = "RIN"
+        result = self.score(actual, teacher)
+        self.assertEqual(result.punkteIst, 6)
+        self.assertIn("Bauteilbezeichnung", result.feedback)
+        del load["label"]
+        self.assertEqual(self.score(actual, teacher).punkteIst, 6)
+        load["label"] = "Rin"
+        del load["value"]
+        self.assertEqual(self.score(actual, teacher).punkteIst, 8)
+        teacher["rules"]["weights"] = {"components": 0, "topology": 0, "values": 0, "labels": 1}
+        self.assertEqual(self.score(actual, teacher).punkteIst, 10)
+        del parts[1]["label"]
+        self.assertEqual(self.score(actual, teacher).status, "ANGABEFEHLER_EH")
+
+    def test_transistor_has_a_label_and_no_numeric_value(self):
+        teacher = config()
+        teacher["public"]["allowed"] = ["transistor_npn"]
+        teacher["solution"] = {"version": 1, "topology": {
+            "components": [{"id": "device", "kind": "transistor_npn", "label": "T1"}]}}
+        teacher["rules"]["weights"] = {"components": 0, "topology": 0, "values": 0, "labels": 1}
+        actual = copy.deepcopy(teacher["solution"])
+        self.assertEqual(self.score(actual, teacher).punkteIst, 10)
+        part = actual["topology"]["components"][0]
+        part["label"] = "T2"
+        self.assertEqual(self.score(actual, teacher).punkteIst, 0)
+        part.update(label="T1", value=1)
+        self.assertEqual(self.score(actual, teacher).punkteIst, 0)
+
+    def test_interchangeable_components_use_one_assignment_for_labels_and_values(self):
+        teacher = config()
+        teacher["solution"] = {"version": 1, "topology": {"components": [
+            {"id": "a", "kind": "resistor", "label": "R1", "value": 100},
+            {"id": "b", "kind": "resistor", "label": "R2", "value": 200},
+        ]}}
+        actual = copy.deepcopy(teacher["solution"])
+        a, b = actual["topology"]["components"]
+        a["value"], b["value"] = b["value"], a["value"]
+        for labels, values in ((4, 6), (7, 3)):
+            teacher["rules"]["weights"] = {"components": 0, "topology": 0, "values": values, "labels": labels}
+            self.assertEqual(self.score(actual, teacher).punkteIst, max(labels, values))
+        a["label"], b["label"] = b["label"], a["label"]
+        self.assertEqual(self.score(actual, teacher).punkteIst, 10)
+
     def test_current_source_value_and_direction(self):
         teacher = config()
         teacher["public"]["allowed"].append("current")
@@ -307,9 +361,43 @@ class ApiTest(unittest.TestCase):
         self.request = {"typ": "Circuit", "name": "Plugin1", "config": json.dumps(config())}
 
     def assert_public(self, dto):
-        self.assertEqual(set(json.loads(base64.b64decode(dto["jsonData"]))), {"allowed", "starter", "version"})
+        fields = {"allowed", "starter", "version", "edit_labels", "edit_values"}
+        self.assertEqual(set(json.loads(base64.b64decode(dto["jsonData"]))), fields)
         if "config" in dto["params"]:
-            self.assertEqual(set(json.loads(dto["params"]["config"])), {"allowed", "starter", "version"})
+            self.assertEqual(set(json.loads(dto["params"]["config"])), fields)
+
+    def test_student_fields_follow_weights_in_dto_preview_and_result(self):
+        teacher = config()
+        teacher["public"]["starter"] = circuit()
+        part = teacher["public"]["starter"]["topology"]["components"][1]
+        part.update(label="R_hidden", value=87654)
+        for labels, values in ((0, 0), (0, 1), (1, 0), (1, 1)):
+            with self.subTest(labels=labels, values=values):
+                teacher["rules"]["weights"] = {"labels": labels, "values": values}
+                req = dict(self.request, config=json.dumps(teacher), antwort=json.dumps(teacher["public"]["starter"]))
+                dto = self.client.post("/open/loadplugindto", json=req).json()
+                public = json.loads(base64.b64decode(dto["jsonData"]))
+                self.assertIs(public["edit_labels"], bool(labels))
+                self.assertIs(public["edit_values"], bool(values))
+                preview = self.client.post("/open/gethtml", json=dict(req, pluginDto=dto)).text
+                result = self.client.post("/open/renderpluginresult", json=req).json()["source"]
+                reload = self.client.post("/open/reloadplugindto", json=req).json()
+                for content in [json.dumps(public), reload["params"]["config"], preview, result]:
+                    self.assertEqual("R_hidden" in content, bool(labels))
+                    self.assertEqual("87654" in content, bool(values))
+
+    def test_result_preserves_generic_numbers_only_from_the_answer(self):
+        teacher = config()
+        teacher["public"]["starter"] = circuit()
+        teacher["public"]["starter"]["topology"]["components"][1]["label"] = "R42"
+        answer = circuit()
+        answer["topology"]["components"][1]["label"] = "R8"
+        req = dict(self.request, config=json.dumps(teacher), antwort=json.dumps(answer))
+        dto = self.client.post("/open/loadplugindto", json=req).json()
+        self.assertNotIn(b"R42", base64.b64decode(dto["jsonData"]))
+        result = self.client.post("/open/renderpluginresult", json=req).json()["source"]
+        self.assertIn("R8", result)
+        self.assertNotIn("R42", result)
 
     def test_public_dtos_and_preview(self):
         request = dict(self.request, q={"id": 42}, nr=3)

@@ -46,6 +46,57 @@ var LeTToCircuit = (() => {
         ground: {label: "Masse", path: "M30 0V15 M17 15H43 M21 21H39 M26 27H34", ports: [["a", 30, 0]]},
     };
 
+    const designators = {
+        resistor: "R", potentiometer: "R", capacitor: "C", inductor: "L", diode: "D", zener: "D",
+        transistor_npn: "T", transistor_pnp: "T", opamp: "OP", valve: "Th", voltage: "U", current: "I",
+        [inputOutputKind]: "IO", ground: "GND",
+    };
+    function nextLabel(components, kind) {
+        const prefix = designators[kind];
+        let index = 1;
+        while (components.some(part => part.label === prefix + index)) index++;
+        return prefix + index;
+    }
+
+    function prepareComponents(diagram, {editLabels = true, editValues = true} = {}) {
+        const parts = diagram.topology.components;
+        const used = new Set();
+        for (const part of parts) {
+            if (!editLabels) {
+                const prefix = designators[part.kind];
+                if (typeof part.label === "string" && part.label.startsWith(prefix)
+                        && /^[1-9]\d*$/.test(part.label.slice(prefix.length)) && !used.has(part.label)) {
+                    used.add(part.label);
+                } else {
+                    delete part.label;
+                }
+            }
+            if (!editValues) delete part.value;
+        }
+        for (const part of parts) {
+            if (!part.label) part.label = nextLabel(parts, part.kind);
+        }
+    }
+
+    const prefixes = new Map([[-12, "p"], [-9, "n"], [-6, "µ"], [-3, "m"], [0, ""],
+        [3, "k"], [6, "M"], [9, "G"], [12, "T"], [15, "P"]]);
+    // Shift the decimal point without introducing binary rounding artifacts such as 0.1 * 0.1.
+    function scaleValue(value, power) {
+        const [digits, exponent = 0] = String(value).split("e");
+        return Number(digits + "e" + (Number(exponent) + power));
+    }
+
+    function displayValue(value, unit) {
+        let power = 0;
+        if (value > 0) {
+            for (const exponent of prefixes.keys()) {
+                if (value < Number("1e" + exponent)) break;
+                power = exponent;
+            }
+        }
+        return {number: value == null ? "" : scaleValue(value, -power), power, unit: prefixes.get(power) + unit};
+    }
+
     const directions = ["top", "right", "bottom", "left"];
     function componentPorts(kind, {mirrored, rotation = 0}) {
         return (kinds[kind].ports ?? twoPorts).map(([id, x, y]) => {
@@ -76,6 +127,8 @@ var LeTToCircuit = (() => {
         return {
             starter: read(config?.starter) || empty(),
             allowed: Array.isArray(config?.allowed) ? config.allowed : Object.keys(kinds),
+            editLabels: config?.edit_labels === true,
+            editValues: config?.edit_values !== false,
         };
     }
 
@@ -289,14 +342,14 @@ var LeTToCircuit = (() => {
             .letto-circuit .circuit-symbol-preview {
                 width: 42px; height: 28px; flex: none; fill: none; stroke: currentColor; stroke-width: 2;
             }
-            .letto-circuit :is(button, input[type=number]) {
+            .letto-circuit :is(button, input[type=number], input[type=text], select) {
                 color: inherit; background: var(--circuit-bg); border: 1px solid var(--circuit-border);
                 padding: 6px 8px; border-radius: 4px; font: inherit;
             }
             .letto-circuit button { cursor: pointer; padding: 6px 12px; }
             .letto-circuit button:disabled { opacity: .5; cursor: not-allowed; }
             .letto-circuit input[type=checkbox] { accent-color: var(--circuit-accent); }
-            .letto-circuit :is(button, input, summary, a, .circuit-stage):focus-visible {
+            .letto-circuit :is(button, input, select, summary, a, .circuit-stage):focus-visible {
                 outline: 2px solid var(--circuit-accent); outline-offset: 2px;
             }
             .letto-circuit :is(.circuit-tools, .circuit-palette) button:is(:hover:not(:disabled), [aria-pressed="true"]) {
@@ -316,7 +369,9 @@ var LeTToCircuit = (() => {
             }
             .letto-circuit .circuit-palette button.cfg-btn {
                 display: grid; place-items: center; flex: none; min-height: 40px; padding: 4px;
+                touch-action: pan-y; user-select: none; cursor: grab;
             }
+            .letto-circuit .circuit-palette button.cfg-btn:active { cursor: grabbing; }
             .letto-circuit .circuit-stage {
                 flex: 1; min-width: 0; overflow: auto;
                 border: 1px solid var(--circuit-border); border-radius: 4px;
@@ -350,13 +405,27 @@ var LeTToCircuit = (() => {
             }
             .letto-circuit .circuit-config-help { padding: 8px; }
             .letto-circuit .circuit-config-help summary { cursor: pointer; font-weight: bold; }
+            /* Put the closed help control beside the tabs so the editor spans both columns. */
+            .letto-circuit.circuit-config:has(> .circuit-config-help:not([open])) {
+                grid-template-columns: minmax(0, 1fr) auto; row-gap: 0;
+            }
+            .letto-circuit .circuit-config-main:has(+ .circuit-config-help:not([open])) { display: contents; }
+            .letto-circuit .circuit-config-main > :is(.circuit-editors, .circuit-status) { grid-column: 1 / -1; }
+            .letto-circuit .circuit-config-help:not([open]) {
+                grid-area: 1 / 2; align-self: center; padding: 0;
+            }
+            .letto-circuit .circuit-config-help:not([open]) summary {
+                display: grid; place-items: center; width: 34px; height: 34px;
+            }
+            .letto-circuit .circuit-config-help:not([open]) summary span { display: none; }
+            .letto-circuit .circuit-config-help:not([open]) summary::after { content: "?"; }
             .letto-circuit .circuit-config-help ul { padding-inline-start: 20px; }
             .letto-circuit .circuit-config-help li + li { margin-block-start: 8px; }
             .letto-circuit .circuit-config-help a { color: var(--circuit-accent); }
             .letto-circuit fieldset {
                 min-width: 0; margin: 8px 0 0; border: 1px solid var(--circuit-border); border-radius: 6px;
             }
-            .letto-circuit input[type=number] { width: 7em; }
+            .letto-circuit :is(input[type=number], input[type=text]) { width: 7em; }
             @media (max-width: 840px) {
                 .letto-circuit.circuit-config { grid-template-columns: minmax(0, 1fr); }
             }
@@ -374,6 +443,7 @@ var LeTToCircuit = (() => {
 
     function mount(section, joint, initial, allowed, editable, onChange, {
         editInputOutputs = false, inputOutputReference = null, canFitInputOutputs = () => true,
+        editLabels = true, editValues = true,
     } = {}) {
         const graph = new joint.dia.Graph();
         // JointJS's default obstacle map uses unrotated model boxes. Share the actual bounds
@@ -412,6 +482,8 @@ var LeTToCircuit = (() => {
         });
         let diagram = initial;
         let placement = null;
+        let paletteDrag = null;
+        let suppressPaletteClick = false;
         let selected = null;
         let pending = null;
         let bends = [];
@@ -467,43 +539,107 @@ var LeTToCircuit = (() => {
         });
         const undo = button("Rückgängig", () => restore(undoStack, redoStack));
         const redo = button("Wiederholen", () => restore(redoStack, undoStack));
-        const cancel = button("Abbrechen", () => {
+        function cancelSelection() {
+            if (paletteDrag) suppressPaletteClick = true;
+            paletteDrag = null;
             selected = pending = placement = null;
             bends = [];
             refresh("Auswahl aufgehoben.");
-        });
+        }
+        const cancel = button("Abbrechen", cancelSelection);
         cancel.setAttribute("aria-keyshortcuts", "Escape");
         cancel.title = "Auswahl aufheben oder Zeichnen abbrechen (Esc)";
+        const designation = node("input", {type: "text", maxLength: 32});
+        const designationLabel = node("label");
+        designationLabel.append("Bezeichnung", designation);
+        designation.addEventListener("change", () => {
+            const part = selection();
+            if (!editLabels || !part) return;
+            const label = designation.value.trim();
+            if (!label) designation.value = part.label;
+            else change(() => { part.label = label; });
+        });
         const value = numberInput();
         const valueLabel = node("label");
-        const unit = node("span");
-        valueLabel.append(unit, value);
-        value.addEventListener("change", () => {
+        valueLabel.append("Wert", value);
+        const unit = node("select");
+        unit.setAttribute("aria-label", "Einheit");
+        let valuePart;
+        function updateValue() {
             const part = selection();
-            if (!part || !value.checkValidity()) return;
-            change(() => { part.value = value.value === "" ? null : value.valueAsNumber; });
-        });
+            if (!editValues || !kinds[part?.kind]?.unit) return;
+            const power = Number(unit.value);
+            value.max = scaleValue(1e15, -power);
+            if (!value.reportValidity()) return;
+            change(() => { part.value = value.value === "" ? null : scaleValue(value.valueAsNumber, power); });
+        }
+        value.addEventListener("change", updateValue);
+        unit.addEventListener("change", updateValue);
 
         if (editable) {
             const logo = node("img", {src: localAsset("circuit-logo.png"), alt: "Circuit", width: 32, height: 32});
             logo.addEventListener("error", () => logo.remove(), {once: true});
-            tools.append(logo, rotate, mirror, remove, undo, redo, cancel, valueLabel);
+            tools.append(logo, rotate, mirror, remove, undo, redo, cancel);
+            if (editLabels) tools.append(designationLabel);
+            if (editValues) tools.append(valueLabel, unit);
+        }
+
+        function chooseTool(type) {
+            placement = type;
+            pending = null;
+            bends = [];
+            previewPointer = null;
+            refresh();
+        }
+
+        function startPaletteDrag(event, type) {
+            if (!event.isPrimary || event.button !== 0 || paletteDrag) return;
+            suppressPaletteClick = false;
+            event.currentTarget.setPointerCapture(event.pointerId);
+            paletteDrag = {id: event.pointerId, type, x: event.clientX, y: event.clientY, active: false};
+        }
+
+        function movePaletteDrag(event) {
+            if (paletteDrag?.id !== event.pointerId) return;
+            if (!paletteDrag.active) {
+                if (Math.hypot(event.clientX - paletteDrag.x, event.clientY - paletteDrag.y) < 5) return;
+                paletteDrag.active = true;
+                // Pointer capture sends the click after a drag back to the palette button.
+                suppressPaletteClick = true;
+                chooseTool(paletteDrag.type);
+            }
+            updatePreview(event);
+        }
+
+        function endPaletteDrag(event) {
+            if (paletteDrag?.id !== event.pointerId) return;
+            const {active, type} = paletteDrag;
+            paletteDrag = null;
+            if (!active) return;
+            const target = event.type === "pointerup" && placementTarget(event, type);
+            previewPointer = null;
+            if (!target) return chooseTool(null);
+            placement = null;
+            stage.focus({preventScroll: true});
+            if (target.wire) splitWire(target.wire, event, target.x, target.y);
+            else placePart(type, target.x, target.y);
         }
 
         function setAllowed(types) {
             if (!editable) return;
+            if (paletteDrag?.active) placement = null;
+            paletteDrag = null;
             palette.replaceChildren();
             actions.clear();
             const available = types.filter(type => Object.hasOwn(kinds, type)
                 && (editInputOutputs || type !== inputOutputKind));
             for (const type of [...available, "junction"]) {
                 const {label, path} = type === "junction" ? junction : kinds[type];
-                const control = button("", () => {
-                    placement = placement === type ? null : type;
-                    pending = null;
-                    bends = [];
-                    refresh();
+                const control = button("", event => {
+                    if (suppressPaletteClick && event.detail) return;
+                    chooseTool(placement === type ? null : type);
                 });
+                control.addEventListener("pointerdown", event => startPaletteDrag(event, type));
                 control.title = label;
                 control.setAttribute("aria-label", label);
                 control.append(symbolPreview(path));
@@ -526,16 +662,27 @@ var LeTToCircuit = (() => {
             const junctionSelected = selectedCell && isJunction(selectedCell);
             const wireSelected = selectedCell?.isLink();
             cancel.disabled = !pending && !placement && !wireSelected && !junctionSelected;
-            const symbol = part && kinds[part.kind]?.unit;
-            valueLabel.hidden = !symbol;
-            value.disabled = !symbol;
-            unit.textContent = symbol ? "Wert (" + symbol + ")" : "";
-            value.value = part?.value ?? "";
+            designationLabel.hidden = !part;
+            designation.value = part?.label ?? "";
+            const symbol = editValues && part && kinds[part.kind]?.unit;
+            valueLabel.hidden = unit.hidden = !symbol;
+            if (symbol) {
+                if (part !== valuePart) {
+                    unit.replaceChildren(...Array.from(prefixes, ([power, prefix]) =>
+                        node("option", {value: power, textContent: prefix + symbol})));
+                    unit.value = displayValue(part.value, symbol).power;
+                }
+                const power = Number(unit.value);
+                value.max = scaleValue(1e15, -power);
+                value.value = part.value == null ? "" : scaleValue(part.value, -power);
+            }
+            valuePart = part;
             status.textContent = message || (pending ? "Zielanschluss, Leitung oder Knickpunkt wählen. Mit Strg-Klick schräg abschließen."
+                : paletteDrag?.active ? "Zum Platzieren im Raster loslassen. Esc bricht ab."
                 : placement ? "Position im Raster wählen."
                 : junctionSelected ? "Knoten ziehen oder erneut anklicken, um eine Leitung zu beginnen."
                 : wireSelected ? "Leitung ziehen, um einen Knickpunkt zu setzen. Knickpunkt verschieben oder per Doppelklick löschen."
-                : editable ? "Bauteil auswählen oder zwei Anschlüsse verbinden." : "Schreibgeschützte Ansicht");
+                : editable ? "Bauteil ins Raster ziehen, per Klick platzieren oder zwei Anschlüsse verbinden." : "Schreibgeschützte Ansicht");
             for (const cell of graph.getCells()) {
                 if (cell === preview) continue;
                 const color = cell.id === selected ? accent : stroke;
@@ -561,8 +708,16 @@ var LeTToCircuit = (() => {
             const data = kinds[part.kind];
             const pos = diagram.layout.components[part.id] || defaultPlacement(index);
             const ports = componentPorts(part.kind, pos);
-            const label = part.value == null ? data.label : part.value + " " + data.unit;
+            let label = part.label;
+            if (editValues && data.unit && part.value != null) {
+                const display = displayValue(part.value, data.unit);
+                label += ", " + display.number + " " + display.unit;
+            }
             const transform = pos.mirrored ? `translate(${symbolWidth} 0) scale(-1 1)` : null;
+            // Keep the caption below horizontal parts and readable bottom-to-top beside vertical parts.
+            const flipCaption = pos.rotation === 90 || pos.rotation === 180;
+            const captionSide = pos.rotation % 180 ? "right" : "bottom";
+            const captionY = ports.some(port => port.direction === captionSide) ? 57 : 49;
             const cursor = editable ? "pointer" : "default";
             const element = new joint.dia.Element({
                 type: "circuit.Component", id: part.id, position: {x: pos.x, y: pos.y}, angle: pos.rotation || 0,
@@ -576,7 +731,8 @@ var LeTToCircuit = (() => {
                     selectionArea: {x: -5, y: -5, width: symbolWidth + 10, height: 50, fill: "transparent",
                         pointerEvents: editable ? "all" : "none", cursor},
                     symbol: {d: data.path, transform, stroke, strokeWidth: 2, fill: "none", pointerEvents: "all", cursor},
-                    caption: {text: label, x: 30, y: 49, textAnchor: "middle", fill: stroke, fontSize: 12, cursor},
+                    caption: {text: label, x: symbolWidth / 2, y: captionY, textAnchor: "middle", fill: stroke, fontSize: 12,
+                        transform: flipCaption ? `rotate(180 ${symbolWidth / 2} 20)` : null, cursor},
                 },
                 ports: {
                     groups: Object.fromEntries(ports.map(({id: key, x, y}) => {
@@ -725,10 +881,21 @@ var LeTToCircuit = (() => {
             return {x, y};
         }
 
-        function showPartPreview(type, event) {
+        function placementTarget(event, type) {
+            // The palette retains pointer capture even when the pointer is over the paper.
+            const hit = document.elementFromPoint(event.clientX, event.clientY);
+            if (!canvas.contains(hit)) return null;
+            const view = paper.findView(hit);
+            if (view?.model.isElement()) return null;
+            const {x, y} = paper.snapToGrid(event.clientX, event.clientY);
+            const wire = type === "junction" && view?.model.isLink() ? view : null;
+            return {x, y, wire};
+        }
+
+        function showPartPreview(type, target) {
             if (!partPreview || partPreview.attr("data-kind") !== type) {
                 partPreview?.remove();
-                const {path, ports = twoPorts} = kinds[type];
+                const {path, ports = twoPorts} = type === "junction" ? {...junction, ports: []} : kinds[type];
                 partPreview = joint.V("g", {
                     class: "circuit-part-preview", "data-kind": type, "aria-hidden": "true",
                     "pointer-events": "none", fill: "none", stroke: "#3880ff", "stroke-width": 2,
@@ -740,8 +907,9 @@ var LeTToCircuit = (() => {
                 ]);
                 partPreview.appendTo(paper.getLayerView("front").el);
             }
-            const mouse = paper.snapToGrid(event.clientX, event.clientY);
-            const {x, y} = partPosition(mouse.x, mouse.y);
+            const mouse = target.wire ? closestWirePoint(target.wire, target) : target;
+            const {x, y} = type === "junction"
+                ? {x: mouse.x - symbolWidth / 2, y: mouse.y - 20} : partPosition(mouse.x, mouse.y);
             partPreview.attr("transform", `translate(${x} ${y})`);
         }
 
@@ -752,8 +920,9 @@ var LeTToCircuit = (() => {
                 previewRouter = routerForEvent(event);
             }
 
-            if (placement && placement !== "junction" && previewPointer) {
-                showPartPreview(placement, previewPointer);
+            const target = placement && previewPointer && placementTarget(previewPointer, placement);
+            if (target) {
+                showPartPreview(placement, target);
             } else {
                 partPreview?.remove();
                 partPreview = null;
@@ -886,7 +1055,10 @@ var LeTToCircuit = (() => {
                 updatePreview(event);
                 return;
             }
-            const type = placement;
+            placePart(placement, x, y);
+        });
+
+        function placePart(type, x, y) {
             const junction = type === "junction";
             if (junction ? diagram.topology.junctions.length >= 80 : diagram.topology.components.length >= componentLimit) {
                 refresh("Das Bauteil- oder Knotenlimit ist erreicht.");
@@ -902,12 +1074,15 @@ var LeTToCircuit = (() => {
                     diagram.topology.junctions.push(selected);
                     diagram.layout.junctions[selected] = point(x, y);
                 } else {
-                    diagram.topology.components.push({id: selected, kind: type, value: kinds[type].value ?? null});
+                    const parts = diagram.topology.components;
+                    const part = {id: selected, kind: type, label: nextLabel(parts, type)};
+                    if (editValues && kinds[type].unit) part.value = kinds[type].value;
+                    parts.push(part);
                     diagram.layout.components[selected] = {...partPosition(x, y), rotation: 0};
                 }
                 placement = null;
             });
-        });
+        }
 
         paper.on("element:pointerdown", (view, event) => {
             if (editable && endpointAt(view, event)?.port) view.preventDefaultInteraction(event);
@@ -950,6 +1125,10 @@ var LeTToCircuit = (() => {
             stage.focus({preventScroll: true});
             selected = view.model.id;
             if (!pending && placement !== "junction") { refresh(); return; }
+            splitWire(view, event, x, y);
+        });
+
+        function splitWire(view, event, x, y) {
             if (diagram.topology.junctions.length >= 80 || diagram.topology.wires.length + (pending ? 2 : 1) > 160) {
                 refresh("Das Leitungs- oder Knotenlimit ist erreicht.");
                 return;
@@ -978,22 +1157,26 @@ var LeTToCircuit = (() => {
                 placement = pending = null;
                 bends = [];
             });
-        });
+        }
 
         // Consume the whole keystroke before LeTTo's dialog handles Escape.
         let handlingEscape = false;
         function handleEscape(event) {
             if (event.key !== "Escape") return;
             const firstPress = event.type === "keydown" && !event.repeat;
-            if (firstPress) handlingEscape = !cancel.disabled && event.composedPath().includes(section);
+            if (firstPress) handlingEscape = Boolean(paletteDrag) || (!cancel.disabled && event.composedPath().includes(section));
             if (!handlingEscape) return;
             event.preventDefault();
             event.stopImmediatePropagation();
-            if (firstPress) cancel.click();
+            if (firstPress) cancelSelection();
             if (event.type === "keyup") handlingEscape = false;
         }
 
         if (editable) {
+            palette.addEventListener("pointermove", movePaletteDrag);
+            for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+                palette.addEventListener(type, endPaletteDrag);
+            }
             window.addEventListener("keydown", handleEscape, true);
             window.addEventListener("keyup", handleEscape, true);
             stage.addEventListener("pointermove", updatePreview);
@@ -1067,6 +1250,7 @@ var LeTToCircuit = (() => {
     }
 
     return {empty, read, readPublicConfig, serviceBase, root, openEditor, kinds, componentPorts,
+        prepareComponents, displayValue, scaleValue,
         node, numberInput, statusLine, button, symbolPreview, createBuildInfo,
         componentLimit, inputOutputKind, syncInputOutputs, scriptBuildHash: CIRCUIT_SCRIPT_COMMIT_HASH};
 })();
@@ -1077,17 +1261,18 @@ function initPluginCircuit(dtoString, active) {
     if (!container) return;
     const client = LeTToPluginClient;
     const service = LeTToCircuit.serviceBase(dto);
-    const {starter, allowed} = LeTToCircuit.readPublicConfig(client.decodeJsonData(dto));
+    const {starter, allowed, editLabels, editValues} = LeTToCircuit.readPublicConfig(client.decodeJsonData(dto));
     const answer = client.bindAnswer("Circuit", container, dto.tagName, JSON.stringify(starter), Boolean(active));
     const saved = LeTToCircuit.read(answer.initial);
     const initial = saved || structuredClone(starter);
-    const inputsChanged = LeTToCircuit.syncInputOutputs(initial, starter);
-    if (active && (!saved || inputsChanged)) answer.set(JSON.stringify(initial));
+    LeTToCircuit.syncInputOutputs(initial, starter);
+    LeTToCircuit.prepareComponents(initial, {editLabels, editValues});
+    if (active) answer.set(JSON.stringify(initial));
     const section = LeTToCircuit.root(container);
     const editor = LeTToCircuit.node("div");
     const build = LeTToCircuit.node("details", {className: "circuit-build-details"});
     build.append(LeTToCircuit.node("summary", {textContent: "Build-Info"}), LeTToCircuit.createBuildInfo(service));
     section.append(editor, build);
     return LeTToCircuit.openEditor(editor, service, initial, allowed, Boolean(active),
-        diagram => answer.set(JSON.stringify(diagram)), {inputOutputReference: starter});
+        diagram => answer.set(JSON.stringify(diagram)), {inputOutputReference: starter, editLabels, editValues});
 }

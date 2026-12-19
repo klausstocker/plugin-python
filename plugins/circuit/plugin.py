@@ -1,23 +1,39 @@
 """Circuit implementation of the shared LeTTo plugin contract."""
 
 import json
+import re
 
 from pydantic import ValidationError
 
 from core.base_plugin import BasePlugin
 from core.preview import editor_preview
 from plugins.circuit.evaluation import MAX_DOCUMENT_LENGTH, evaluate, load_circuit
-from plugins.circuit.models import PublicConfig
+from plugins.circuit.models import Circuit, PublicConfig, Weights
 
 
-def public_config(raw: dict) -> PublicConfig:
+def public_config(raw: dict, answer: Circuit | None = None) -> PublicConfig:
     candidate = raw.get("public", raw)
     if isinstance(candidate, dict):
         try:
             # Validate an allowlist of public fields, recursively, before serialization.
-            return PublicConfig.model_validate({
+            settings = PublicConfig.model_validate({
                 key: candidate[key] for key in PublicConfig.model_fields if key in candidate
             })
+            if "public" in raw:
+                rules = raw.get("rules")
+                weights = Weights.model_validate(rules.get("weights", {}) if isinstance(rules, dict) else {})
+                settings.edit_labels = bool(weights.labels)
+                settings.edit_values = bool(weights.values)
+            if answer is not None:
+                settings.starter = answer
+            for part in settings.starter.topology.components:
+                # Only a saved student answer can carry a generic number across result rendering.
+                if not settings.edit_labels and (answer is None or not re.fullmatch(
+                        r"(?:[RCLDTUI]|OP|Th|IO|GND)[1-9][0-9]*", part.label or "")):
+                    part.label = None
+                if not settings.edit_values:
+                    part.value = None
+            return settings
         except ValidationError:
             pass
     return PublicConfig()
@@ -25,6 +41,7 @@ def public_config(raw: dict) -> PublicConfig:
 
 def dev_example() -> dict:
     return PublicConfig.model_validate({
+        "edit_labels": True,
         "starter": {
             "topology": {"components": [
                 {"id": "source", "kind": "voltage", "value": 5},
@@ -83,8 +100,7 @@ class PluginCircuit(BasePlugin):
             circuit = load_circuit(req.antwort or (req.answerDto.answerText if req.answerDto else "") or "")
         except (ValueError, RecursionError):
             return self.get_html("", None, req.pluginDto)
-        display = public_config(json.loads(self.client_config(self.config))).model_dump()
-        display["starter"] = circuit.model_dump()
+        display = public_config(json.loads(self.client_config(self.config)), circuit).model_dump()
         return editor_preview(self.RESOURCE_NAME, self.SERVICEPATH, json.dumps(display),
                               init_js=self.INIT_JS, public_config=lambda value: value)
 

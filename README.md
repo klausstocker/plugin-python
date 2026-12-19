@@ -353,7 +353,7 @@ The student page also supports `?readonly=true`. These pages use local resources
 ### Version 1 circuit and grading contract
 
 - Circuit documents contain `version`, `topology` and `layout`. Topology
-  contains components with a kind and optional SI value, junction IDs, and wires
+  contains components with a kind, optional `label` and optional SI value, junction IDs, and wires
   with component-port or junction endpoints. Layout contains positions,
   rotations in 90° increments, optional component mirroring (`mirrored`),
   optional wire vertices by ID, and an optional `wire_routes` map from wire IDs
@@ -365,8 +365,11 @@ The student page also supports `?readonly=true`. These pages use local resources
   points on the selected wire. Crossing bridges are visual only. Dragging a
   junction changes its layout position and keeps its electrical connections intact.
 - The teacher configuration has `version: 1`, `public`, `solution` and
-  `rules`. Only the public version, palette (`allowed`) and starter circuit
-  (`starter`) go to students. The answer is a circuit document.
+  `rules`. Students receive the public version, palette (`allowed`), starter circuit
+  (`starter`) and flags `edit_labels` and `edit_values` derived from the weights.
+  A zero weight hides the corresponding data from students. The editor generates
+  generic designators such as R1 and R2 when labels are disabled.
+  The answer is a circuit document. SI prefixes affect display and input only.
 - The internal LeTTo score request supplies `antwort` (or
   `answerDto.answerText`), the complete teacher configuration in `config` and
   the question's maximum in `grade`. Every score is computed from its request.
@@ -381,8 +384,10 @@ The student page also supports `?readonly=true`. These pages use local resources
   Input/Output terminals are copied from the solution to the starter and retain
   their identity for grading. An electrical match ignores other object IDs,
   layout, wire routing and subdivisions of the same net.
-- The default relative weights for inventory, topology and values are 2, 5 and 3.
-  Values score only when topology matches. Numeric comparison uses the greater
+- The default relative weights for inventory, topology, values and labels are 2, 5, 3 and 0.
+  Values and case-sensitive labels score only when topology matches. Interchangeable
+  components use the highest-scoring consistent assignment for both criteria.
+  Numeric comparison uses the greater
   of the absolute SI tolerance and the relative tolerance times the magnitude
   of the reference value. The default relative tolerance is 5%. A search limit
   returns `NichtEntschieden` for unusually ambiguous submissions.

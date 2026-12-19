@@ -14,6 +14,7 @@ function configPluginCircuit(dtoString) {
     const {starter, allowed: allowedKinds} = readPublicConfig(original.public);
     const allowed = new Set(allowedKinds);
     const diagrams = {starter, solution: read(original.solution) || empty()};
+    for (const diagram of Object.values(diagrams)) LeTToCircuit.prepareComponents(diagram);
     const relative = original.rules?.relative_tolerance ?? 0.05;
     const absolute = original.rules?.absolute_tolerance ?? 0;
     const weights = original.rules?.weights || {};
@@ -23,22 +24,28 @@ function configPluginCircuit(dtoString) {
     const section = root(container);
     section.classList.add("circuit-config");
     window.PluginConfigTheme?.apply(section);
-    const main = node("div");
+    const main = node("div", {className: "circuit-config-main"});
     const help = node("details", {className: "config-help circuit-config-help", open: true});
+    const helpTitle = "Hilfe zum Konfigurationsdialog";
+    const summary = node("summary", {title: helpTitle});
+    summary.setAttribute("aria-label", helpTitle);
+    summary.append(node("span", {textContent: helpTitle}));
     const tips = node("ul");
     for (const tip of [
         "Zeichnen Sie die richtige Schaltung unter „Musterlösung“. Bauteiltypen aus der Musterlösung oder Startschaltung sind automatisch erlaubt. Unter „Configuration“ können Sie weitere Typen für Lernende freigeben.",
         "Platzieren Sie Input/Output in der Musterlösung. Die Anschlüsse werden automatisch in die Startschaltung übernommen und können nur in der Musterlösung entfernt werden.",
-        "Wählen Sie ein Symbol aus der Bauteilbibliothek rechts und klicken Sie ins Raster. Nach dem Klick auf den ersten Anschluss folgt eine gestrichelte Vorschau dem Mauszeiger. Klicken Sie auf den Zielanschluss, ins Raster für einen Knickpunkt oder auf eine Leitung für einen Abzweig.",
+        "Ziehen Sie ein Symbol aus der Bibliothek rechts ins Raster oder klicken Sie zuerst auf das Symbol und dann ins Raster. Esc oder Loslassen außerhalb der Zeichenfläche bricht das Ziehen ab.",
+        "Nach dem Klick auf den ersten Anschluss folgt eine gestrichelte Vorschau dem Mauszeiger. Klicken Sie auf den Zielanschluss, ins Raster für einen Knickpunkt oder auf eine Leitung für einen Abzweig.",
         "Der Editor sucht einen rechtwinkligen Weg um die Bauteile. Halten Sie beim Klick auf das Ziel Strg (auf dem Mac ⌘) gedrückt, um auch diagonale Segmente zuzulassen.",
         "Wählen Sie eine Leitung aus und ziehen Sie daran, um einen Knickpunkt zu setzen. Verschieben Sie markierte Knickpunkte durch Ziehen oder löschen Sie sie per Doppelklick. Kleine Bögen kennzeichnen Kreuzungen ohne elektrische Verbindung.",
         "Ziehen Sie einen Verbindungsknoten, um ihn zu verschieben. Ein Klick wählt ihn aus. Ein weiterer Klick darauf beginnt eine neue Leitung.",
         "Wählen Sie ein Symbol aus. Strg+R dreht es um 90°, Strg+E spiegelt es. Auf dem Mac verwenden Sie ⌘.",
+        "Bearbeiten Sie die Bezeichnung und gegebenenfalls den Wert mit Einheit oben in der Werkzeugleiste. Bei Gewicht 0 sehen Lernende nur automatisch nummerierte Bezeichnungen bzw. keine Werte.",
         "Die Gewichte bestimmen den Anteil an den Gesamtpunkten. Für Bauteilwerte gilt der größere Wert aus absoluter Toleranz (SI) und relativer Toleranz (% des Musterwerts).",
     ]) {
         tips.append(node("li", {textContent: tip}));
     }
-    help.append(node("summary", {textContent: "Hilfe zum Konfigurationsdialog"}), tips, node("a", {
+    help.append(summary, tips, node("a", {
         href: helpUrl,
         target: "_blank",
         rel: "noopener noreferrer",
@@ -74,23 +81,26 @@ function configPluginCircuit(dtoString) {
     const rules = node("fieldset");
     rules.append(node("legend", {textContent: "Bewertung"}));
     const settings = node("div", {className: "circuit-fields"});
-    rules.append(settings);
-    function number(label, initial, max) {
+    const valueSettings = node("fieldset", {className: "circuit-fields"});
+    valueSettings.append(node("legend", {textContent: "Bewertung der Bauteilwerte"}));
+    rules.append(settings, valueSettings);
+    function number(group, label, initial, max) {
         const input = numberInput(max);
         input.value = initial;
         input.required = true;
         const wrapper = node("label");
         wrapper.append(label, input);
-        settings.append(wrapper);
+        group.append(wrapper);
         input.addEventListener("input", save);
         return input;
     }
 
-    const relativeInput = number("Relative Toleranz (%)", relative * 100, 100);
-    const absoluteInput = number("Absolute Toleranz (SI)", absolute);
-    const partsInput = number("Gewicht Bauteile", weights.components ?? 2);
-    const topologyInput = number("Gewicht Topologie", weights.topology ?? 5);
-    const valuesInput = number("Gewicht Werte", weights.values ?? 3);
+    const partsInput = number(settings, "Gewicht Bauteile", weights.components ?? 2);
+    const topologyInput = number(settings, "Gewicht Topologie", weights.topology ?? 5);
+    const labelsInput = number(settings, "Gewicht Bezeichnungen", weights.labels ?? 0);
+    const valuesInput = number(valueSettings, "Gewicht Werte", weights.values ?? 3);
+    const relativeInput = number(valueSettings, "Relative Toleranz (%)", relative * 100, 100);
+    const absoluteInput = number(valueSettings, "Absolute Toleranz (SI)", absolute);
     const status = statusLine();
 
     const panel = node("div", {className: "tab-panels circuit-editors"});
@@ -189,13 +199,13 @@ function configPluginCircuit(dtoString) {
     function save() {
         syncStarter();
         syncRequiredKinds();
-        const inputs = [relativeInput, absoluteInput, partsInput, topologyInput, valuesInput];
+        const inputs = [relativeInput, absoluteInput, partsInput, topologyInput, valuesInput, labelsInput];
         if (inputs.some(input => !input.validity.valid)) {
             status.textContent = "Toleranzen und Gewichte müssen gültige Zahlen sein.";
             return;
         }
         const weights = {components: partsInput.valueAsNumber, topology: topologyInput.valueAsNumber,
-            values: valuesInput.valueAsNumber};
+            values: valuesInput.valueAsNumber, labels: labelsInput.valueAsNumber};
         const config = {
             version: 1,
             public: {version: 1, allowed: [...allowed], starter: diagrams.starter},

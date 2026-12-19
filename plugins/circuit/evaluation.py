@@ -37,13 +37,15 @@ def electrical_graph(circuit: Circuit) -> tuple[nx.Graph, bool]:
             nets.union(ground, (component.id, "a"))
 
     graph = nx.Graph()
-    graph.add_node(("net", nets[ground]), role="ground")
+    # All ground symbols share a net, so their labels have no individual wiring order.
+    ground_labels = Counter(c.label for c in circuit.topology.components if c.kind == "ground")
+    graph.add_node(("net", nets[ground]), role="ground", label=ground_labels)
     shorted = False
     for component in circuit.topology.components:
         if component.kind == "ground":
             continue
         device = ("device", component.id)
-        graph.add_node(device, role=component.kind, value=component.value)
+        graph.add_node(device, role=component.kind, value=component.value, label=component.label)
         if component.kind == "input_output":
             graph.nodes[device]["input_output_id"] = component.id
         device_nets = set()
@@ -87,9 +89,11 @@ class CircuitMatcher(GraphMatcher):
         return super().syntactic_feasibility(actual, expected)
 
 
-def equivalent(actual: nx.Graph, expected: nx.Graph, rules: Rules | None = None) -> bool:
+def equivalent(actual: nx.Graph, expected: nx.Graph, rules: Rules | None = None, *, labels=False) -> bool:
     def match(a, b):
         if a["role"] != b["role"] or a.get("input_output_id") != b.get("input_output_id"):
+            return False
+        if labels and a.get("label") != b.get("label"):
             return False
         if rules is None or b["role"] not in VALUE_KINDS:
             return True
@@ -100,6 +104,21 @@ def equivalent(actual: nx.Graph, expected: nx.Graph, rules: Rules | None = None)
         )
 
     return CircuitMatcher(actual, expected, match).is_isomorphic()
+
+
+def matching_attributes(actual: nx.Graph, expected: nx.Graph, rules: Rules) -> tuple[bool, bool]:
+    """Choose the highest-scoring consistent assignment of interchangeable devices."""
+    weights = rules.weights
+    if weights.values and weights.labels:
+        if equivalent(actual, expected, rules, labels=True):
+            return True, True
+        if weights.labels > weights.values:
+            if equivalent(actual, expected, labels=True):
+                return False, True
+            return equivalent(actual, expected, rules), False
+    if weights.values and equivalent(actual, expected, rules):
+        return True, False
+    return False, bool(weights.labels and equivalent(actual, expected, labels=True))
 
 
 def inventory(graph: nx.Graph):
@@ -135,16 +154,18 @@ def evaluate(answer: str, config: str, grade: float) -> PluginScoreInfoDto:
     weights = settings.rules.weights
     try:
         parts_match = inventory(actual) == inventory(expected)
-        check_topology = bool(weights.topology or weights.values)
+        check_topology = bool(weights.topology or weights.values or weights.labels)
         topology_matches = check_topology and parts_match and not shorted and equivalent(actual, expected)
-        values_match = bool(weights.values and topology_matches and equivalent(actual, expected, settings.rules))
+        values_match, labels_match = (matching_attributes(actual, expected, settings.rules)
+                                      if topology_matches else (False, False))
     except MatchBudgetExceeded:
         score.status = "NichtEntschieden"
         score.feedback = "Die Schaltung konnte innerhalb des Suchlimits nicht bewertet werden."
         return score
 
-    earned = weights.components * parts_match + weights.topology * topology_matches + weights.values * values_match
-    total = weights.components + weights.topology + weights.values
+    earned = (weights.components * parts_match + weights.topology * topology_matches
+              + weights.values * values_match + weights.labels * labels_match)
+    total = weights.components + weights.topology + weights.values + weights.labels
     score.punkteIst = grade * (earned / total)
     score.status = "OK" if earned == total else "TEILWEISE_OK" if earned else "FALSCH"
     feedback = []
@@ -156,5 +177,7 @@ def evaluate(answer: str, config: str, grade: float) -> PluginScoreInfoDto:
         feedback.append("Die Verschaltung weicht ab.")
     if weights.values and topology_matches and not values_match:
         feedback.append("Mindestens ein Bauteilwert fehlt oder liegt außerhalb der Toleranz.")
+    if weights.labels and topology_matches and not labels_match:
+        feedback.append("Mindestens eine Bauteilbezeichnung fehlt oder stimmt nicht mit der Musterlösung überein.")
     score.feedback = " ".join(feedback) or "Die Schaltung erfüllt die gewählten Bewertungskriterien."
     return score

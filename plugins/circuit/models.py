@@ -45,6 +45,7 @@ class Placement(Point):
 class Component(Model):
     id: Id
     kind: Kind
+    label: str | None = Field(default=None, min_length=1, max_length=32, pattern=r"^\S(?:[^\r\n]*\S)?$")
     value: Magnitude | None = None
 
     @model_validator(mode="after")
@@ -120,6 +121,8 @@ class Circuit(Model):
 
 class PublicConfig(Model):
     version: Literal[1] = 1
+    edit_labels: bool = False
+    edit_values: bool = True
     allowed: list[Kind] = Field(default_factory=lambda: list(KINDS), max_length=len(KINDS))
     starter: Circuit = Field(default_factory=Circuit)
 
@@ -136,10 +139,11 @@ class Weights(Model):
     components: Magnitude = 2
     topology: Magnitude = 5
     values: Magnitude = 3
+    labels: Magnitude = 0
 
     @model_validator(mode="after")
     def validate_total(self):
-        if not (self.components or self.topology or self.values):
+        if not (self.components or self.topology or self.values or self.labels):
             raise ValueError("At least one criterion must have a positive weight")
         return self
 
@@ -165,6 +169,8 @@ class TeacherConfig(Model):
         for component in self.solution.topology.components:
             if component.kind not in self.public.allowed:
                 raise ValueError("Reference uses a component outside the palette")
+            if self.rules.weights.labels and component.label is None:
+                raise ValueError("Reference component is missing a label")
             if self.rules.weights.values and component.kind in VALUE_KINDS and component.value is None:
                 raise ValueError("Reference component is missing a value")
         return self

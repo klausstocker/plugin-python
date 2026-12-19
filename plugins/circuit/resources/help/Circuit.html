@@ -3,9 +3,13 @@
    <img src="/plugincircuit/static/circuit-logo.png" alt="" width="44" height="44">Circuit
 </h1>
 <p>Im Schaltungseditor können Sie Bauteile platzieren, verschieben, drehen und verbinden.
-   Wählen Sie zum Platzieren ein Symbol aus der scrollbaren Bauteilbibliothek rechts.
+   Ziehen Sie ein Symbol aus der Bauteilbibliothek rechts ins Raster und lassen Sie es dort los.
+   Alternativ klicken Sie zuerst auf das Symbol und dann ins Raster.
    Der Name erscheint, wenn Sie den Mauszeiger über das Symbol halten.
-   Auf der Zeichenfläche zeigt eine blaue Vorschau, wo das Bauteil beim nächsten Klick einrastet.
+   Die blaue Vorschau zeigt, wo das Bauteil einrastet. Mit Esc oder durch Loslassen
+   außerhalb der Zeichenfläche brechen Sie das Ziehen ab.
+   Ziehen Sie einen Knoten direkt auf eine Leitung, um dort einen Abzweig zu setzen.</p>
+<p>
    Nach dem Klick auf den ersten Anschluss folgt eine gestrichelte Vorschau dem Mauszeiger.
    Klicken Sie auf den Zielanschluss, um die Leitung zu setzen. Klicks auf die Zeichenfläche
    setzen Knickpunkte. Der Editor sucht einen rechtwinkligen Weg um die Bauteile.
@@ -29,12 +33,29 @@
 <p>Wählen Sie ein Symbol aus, um es mit Strg+R um 90° zu drehen oder mit Strg+E
    an seiner lokalen vertikalen Achse zu spiegeln. Auf dem Mac verwenden Sie ⌘.
    Angeschlossene Leitungen folgen den Anschlüssen.</p>
+<h2>Bezeichnung und Wert</h2>
+<p>Wählen Sie ein Bauteil aus, um seine Bezeichnung in der Werkzeugleiste zu ändern.
+   Bei Bauteilen mit Zahlenwert können Sie auch den Wert eingeben und die Einheit
+   auswählen. Für eine Spule mit 100 mH geben Sie zum Beispiel 100 ein und wählen
+   mH. Am Symbol steht dann „L1, 100 mH“. Ein Transistor trägt nur eine Bezeichnung
+   wie „T1“. Der Editor wählt für die Anzeige automatisch einen passenden SI-Vorsatz.</p>
 <h2>Konfiguration und Bewertung</h2>
 <p>Die erlaubten Bauteile sowie Gewichte und Toleranzen finden Sie im Tab „Configuration“.
    Bauteiltypen aus der Musterlösung und der Startschaltung sind automatisch erlaubt und in
    der Liste gesperrt. Über die übrigen Checkboxen geben Sie zusätzliche Bauteile frei.
-   Geben Sie Werte in Ω, F, H, V und A ein. Die Bewertung berücksichtigt Bauteile, Netze
-   und optional Werte gemäß Gewichtung und Toleranz. Die Anschlüsse von Dioden und
+   Lehrkräfte können die Bezeichnungen und Werte in der Startschaltung und in der
+   Musterlösung unabhängig von den Gewichten bearbeiten.</p>
+<ul>
+   <li>Bei „Gewicht Bezeichnungen“ 0 sehen Lernende automatisch nummerierte Bezeichnungen
+       wie R1 und R2. Bei positivem Gewicht können sie die Bezeichnungen ändern.
+       Die Bewertung unterscheidet Groß- und Kleinschreibung.</li>
+   <li>Bei „Gewicht Werte“ 0 werden Werte und Einheiten für Lernende ausgeblendet.
+       Bei positivem Gewicht können sie diese bearbeiten. Die absolute Toleranz
+       bezieht sich auf die Basiseinheit Ω, F, H, V oder A.</li>
+</ul>
+<p>Bezeichnungen und Werte zählen bei korrekter Verschaltung. Bei austauschbaren
+   Bauteilen gilt die Zuordnung mit der höchsten gemeinsamen Punktzahl.
+   Die Anschlüsse von Dioden und
    Quellen sowie Basis, Kollektor und Emitter von NPN- und PNP-Transistoren
    werden unterschieden.</p>
 <h2>Bauteile und Anschlüsse</h2>
