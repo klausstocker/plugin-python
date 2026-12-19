@@ -335,7 +335,7 @@ Teachers configure the palette, starter circuit, reference circuit, weights and
 tolerances. Students wire terminals and junctions, enter values in SI units, and
 can undo or redo edits. A saved submission can also be rendered read-only.
 
-Circuit 1.1 marks the positive pin of voltage sources with a red plus and the
+Circuit 1.0 marks the positive pin of voltage sources with a red plus and the
 outgoing pin of current sources with a red arrow. Both belong to pin `a` and
 follow rotation and mirroring. New sources and capacitors start vertically.
 Saved orientations are preserved. See the [Circuit verification report](plugins/circuit/Pruefbericht.md)

@@ -61,7 +61,7 @@ def dev_example() -> dict:
 class PluginCircuit(BasePlugin):
     TYPE = RESOURCE_NAME = "Circuit"
     SERVICEPATH = "/plugincircuit"
-    VERSION = "1.1"
+    VERSION = "1.0"
     PLUGIN_TYPE = "circuit.PluginCircuit"
     CONFIG_MODEL = PublicConfig
     INIT_JS = "initPluginCircuit"

@@ -239,6 +239,13 @@ var LeTToCircuit = (() => {
         };
     }
 
+    function studentDiagram(starter, saved, options) {
+        const diagram = read(saved) || structuredClone(starter);
+        syncInputOutputs(diagram, starter);
+        prepareComponents(diagram, options);
+        return diagram;
+    }
+
     function serviceBase(dto, fallback) {
         return LeTToPluginClient.serviceBase("/plugincircuit", dto.serviceBase, dto.params?.serviceBase, fallback);
     }
@@ -472,6 +479,11 @@ var LeTToCircuit = (() => {
                 padding: 6px 8px; border-radius: 4px; font: inherit;
             }
             .letto-circuit button { cursor: pointer; padding: 6px 12px; }
+            .letto-circuit .circuit-tools button.cfg-btn {
+                display: inline-grid; place-items: center; padding: 0;
+                width: 36px; height: 36px; min-width: 36px; border-radius: 6px;
+            }
+            .letto-circuit .circuit-tools button.circuit-reset { margin-inline-start: 8px; }
             .letto-circuit button:disabled { opacity: .5; cursor: not-allowed; }
             .letto-circuit input[type=checkbox] { accent-color: var(--circuit-accent); }
             .letto-circuit :is(button, input, select, summary, a, .circuit-stage):focus-visible {
@@ -566,7 +578,7 @@ var LeTToCircuit = (() => {
 
     function mount(section, joint, initial, allowed, editable, onChange, {
         editInputOutputs = false, inputOutputReference = null, canFitInputOutputs = () => true,
-        editLabels = true, editValues = true,
+        editLabels = true, editValues = true, resetDiagram = null,
     } = {}) {
         const graph = new joint.dia.Graph();
         // JointJS's default obstacle map uses unrotated model boxes. Share the actual bounds
@@ -641,29 +653,43 @@ var LeTToCircuit = (() => {
                 edit(pos);
             });
         }
-        const rotate = button("Drehen", () => editPlacement(pos => {
-            pos.rotation = ((pos.rotation || 0) + 90) % 360;
-        }));
+        function toolButton(label, title, path, action) {
+            const control = button("", action);
+            control.title = title;
+            control.setAttribute("aria-label", label);
+            control.append(joint.V("svg", {
+                viewBox: "0 0 24 24", width: 20, height: 20, "aria-hidden": "true",
+                fill: "none", stroke: "currentColor", "stroke-width": 1.8,
+                "stroke-linecap": "round", "stroke-linejoin": "round", "pointer-events": "none",
+            }, [joint.V("path", {d: path})]).node);
+            return control;
+        }
+        const rotate = toolButton("Drehen", "Bauteil um 90° drehen (Strg+R / ⌘R)",
+            "M3 11H13V21H3Z M6 7A9 9 0 0 1 21 13 M17 10L21 14L23 9", () => editPlacement(pos => {
+                pos.rotation = ((pos.rotation || 0) + 90) % 360;
+            }));
         rotate.setAttribute("aria-keyshortcuts", "Control+R Meta+R");
-        rotate.title = "Um 90° drehen (Strg+R / ⌘R)";
-        const mirror = button("Spiegeln", () => editPlacement(pos => {
-            pos.mirrored = !pos.mirrored;
-        }));
+        const mirror = toolButton("Spiegeln", "Bauteil spiegeln (Strg+E / ⌘E)",
+            "M12 2V5 M12 9V15 M12 19V22 M9 5V19H2Z M15 5V19H22Z", () => editPlacement(pos => {
+                pos.mirrored = !pos.mirrored;
+            }));
         mirror.setAttribute("aria-keyshortcuts", "Control+E Meta+E");
-        mirror.title = "Symbol spiegeln (Strg+E / ⌘E)";
-        const remove = button("Löschen", () => {
-            if (!selected || isLockedInputOutput(selection())) return;
-            change(() => {
-                removeObjects(diagram, new Set([selected]));
-                if (pending?.id === selected) {
-                    pending = null;
-                    bends = [];
-                }
-                selected = null;
+        const remove = toolButton("Löschen", "Auswahl löschen (Entf)",
+            "M3 6H21 M9 6V3H15V6 M5 6L6 21H18L19 6 M10 10V17 M14 10V17", () => {
+                if (!selected || isLockedInputOutput(selection())) return;
+                change(() => {
+                    removeObjects(diagram, new Set([selected]));
+                    if (pending?.id === selected) {
+                        pending = null;
+                        bends = [];
+                    }
+                    selected = null;
+                });
             });
-        });
-        const undo = button("Rückgängig", () => restore(undoStack, redoStack));
-        const redo = button("Wiederholen", () => restore(redoStack, undoStack));
+        const undo = toolButton("Rückgängig", "Letzte Änderung rückgängig machen (Strg+Z / ⌘Z)",
+            "M8 4L3 9L8 14 M3 9H14A6 6 0 0 1 20 15V19", () => restore(undoStack, redoStack));
+        const redo = toolButton("Wiederholen", "Änderung wiederholen (Strg+Umschalt+Z / ⇧⌘Z)",
+            "M16 4L21 9L16 14 M21 9H10A6 6 0 0 0 4 15V19", () => restore(redoStack, undoStack));
         function cancelSelection() {
             if (paletteDrag) suppressPaletteClick = true;
             paletteDrag = null;
@@ -671,9 +697,9 @@ var LeTToCircuit = (() => {
             bends = [];
             refresh("Auswahl aufgehoben.");
         }
-        const cancel = button("Abbrechen", cancelSelection);
+        const cancel = toolButton("Abbrechen", "Auswahl aufheben oder Zeichnen abbrechen (Esc)",
+            "M5 5L19 19 M19 5L5 19", cancelSelection);
         cancel.setAttribute("aria-keyshortcuts", "Escape");
-        cancel.title = "Auswahl aufheben oder Zeichnen abbrechen (Esc)";
         const designation = node("input", {type: "text", maxLength: 32});
         const designationLabel = node("label");
         designationLabel.append("Bezeichnung", designation);
@@ -718,6 +744,18 @@ var LeTToCircuit = (() => {
             const logo = node("img", {src: localAsset("circuit-logo.png"), alt: "Circuit", width: 32, height: 32});
             logo.addEventListener("error", () => logo.remove(), {once: true});
             tools.append(logo, rotate, mirror, remove, undo, redo, cancel);
+            if (resetDiagram) {
+                const reset = toolButton("Zurücksetzen", "Auf die Startschaltung der Lehrkraft zurücksetzen",
+                    "M3 4V10H9 M3 10A9 9 0 1 1 4 17 M12 7V12L15 14", () => {
+                        cancelSelection();
+                        const changed = change(() => { diagram = resetDiagram(); });
+                        status.textContent = changed
+                            ? "Startschaltung wiederhergestellt. Mit „Rückgängig“ zurück zur eigenen Schaltung."
+                            : "Die Schaltung entspricht bereits der Startschaltung.";
+                    });
+                reset.classList.add("circuit-reset");
+                tools.append(reset);
+            }
             if (editLabels) tools.append(designationLabel);
             if (editInputOutputs) tools.append(fixedLabel);
             if (editValues) tools.append(valueLabel, unit);
@@ -1244,7 +1282,8 @@ var LeTToCircuit = (() => {
         function change(edit, redraw = true) {
             const before = JSON.stringify(diagram);
             edit();
-            if (JSON.stringify(diagram) !== before) {
+            const changed = JSON.stringify(diagram) !== before;
+            if (changed) {
                 undoStack.push(before);
                 if (undoStack.length > 50) undoStack.shift();
                 redoStack.length = 0;
@@ -1252,6 +1291,7 @@ var LeTToCircuit = (() => {
             }
             if (redraw) draw();
             else refresh();
+            return changed;
         }
 
         function restore(from, to) {
@@ -1519,7 +1559,7 @@ var LeTToCircuit = (() => {
     }
 
     return {empty, read, readPublicConfig, serviceBase, root, openEditor, kinds, componentPorts,
-        prepareComponents, displayValue, scaleValue, compactPath, shortRoute, straightenLegs,
+        prepareComponents, studentDiagram, displayValue, scaleValue, compactPath, shortRoute, straightenLegs,
         node, numberInput, statusLine, button, symbolPreview, createBuildInfo,
         componentLimit, inputOutputKind, isFixedTerminal, syncInputOutputs, scriptBuildHash: CIRCUIT_SCRIPT_COMMIT_HASH};
 })();
@@ -1532,12 +1572,13 @@ function initPluginCircuit(dtoString, active) {
     const service = LeTToCircuit.serviceBase(dto);
     const {starter, allowed, editLabels, editValues} = LeTToCircuit.readPublicConfig(client.decodeJsonData(dto));
     const answer = client.bindAnswer("Circuit", container, dto.tagName, JSON.stringify(starter), Boolean(active));
-    const saved = LeTToCircuit.read(answer.initial);
-    const initial = saved || structuredClone(starter);
-    LeTToCircuit.syncInputOutputs(initial, starter);
-    LeTToCircuit.prepareComponents(initial, {editLabels, editValues});
+    const options = {editLabels, editValues};
+    const initial = LeTToCircuit.studentDiagram(starter, answer.initial, options);
     if (active) answer.set(JSON.stringify(initial));
     const section = LeTToCircuit.root(container);
     return LeTToCircuit.openEditor(section, service, initial, allowed, Boolean(active),
-        diagram => answer.set(JSON.stringify(diagram)), {inputOutputReference: starter, editLabels, editValues});
+        diagram => answer.set(JSON.stringify(diagram)), {
+            ...options, inputOutputReference: starter,
+            resetDiagram: active ? () => LeTToCircuit.studentDiagram(starter, null, options) : null,
+        });
 }

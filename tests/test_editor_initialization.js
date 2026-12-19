@@ -93,7 +93,7 @@ for (const plugin of ['Python', 'Cpp', 'SQL']) {
 }
 
 function loadCircuit() {
-    const context = vm.createContext({window: {}, document: {}});
+    const context = vm.createContext({window: {}, document: {}, structuredClone});
     const scripts = path.join(__dirname, '..', 'plugins', 'circuit', 'resources', 'plugins', 'Circuit');
     vm.runInContext(readFileSync(path.join(__dirname, '..', 'core', 'resources', 'plugins', 'plugintools.js'), 'utf8'), context);
     for (const script of ['CircuitScript.js', 'CircuitConfigScript.js']) {
@@ -112,6 +112,31 @@ test('Circuit: a missing palette allows all kinds while an empty palette stays e
     const configured = circuit.readPublicConfig({allowed: [], starter: JSON.stringify(starter)});
     assert.deepEqual([...configured.allowed], []);
     assert.deepEqual(configured.starter, starter);
+});
+
+test('Circuit: reset restores an independent copy of the public starter after loading a saved answer', () => {
+    const {empty, studentDiagram} = loadCircuit();
+    const starter = empty();
+    starter.topology.components.push({id: 'p', kind: 'terminal', fixed: true, label: 'IN'},
+        {id: 'r', kind: 'resistor', label: 'Load', value: 500});
+    starter.topology.wires.push({id: 'w', start: {id: 'p', port: 'a'}, end: {id: 'r', port: 'a'}});
+    starter.layout.components.r = {x: 90, y: 30, rotation: 90};
+    starter.layout.wires.w = [{x: 60, y: 30}];
+    const options = {editLabels: false, editValues: false};
+    const saved = studentDiagram(starter, JSON.stringify(empty()), options);
+    assert.equal(saved.topology.components.length, 1);
+    const reset = studentDiagram(starter, null, options);
+    assert.equal(reset.topology.components[0].label, 'IN');
+    assert.deepEqual(reset.topology.components[1], {id: 'r', kind: 'resistor', label: 'R1'});
+    reset.layout.components.r.rotation = 180;
+    reset.layout.wires.w[0].x = 120;
+    reset.topology.wires.pop();
+    const next = studentDiagram(starter, null, options);
+    assert.equal(next.layout.components.r.rotation, 90);
+    assert.equal(next.layout.wires.w[0].x, 60);
+    assert.equal(next.topology.wires.length, 1);
+    assert.equal(starter.topology.components[1].value, 500);
+    assert.equal(studentDiagram(empty(), null, options).topology.components.length, 0);
 });
 
 test('Circuit: generated designators reserve existing labels and share prefixes across transistor types', () => {
