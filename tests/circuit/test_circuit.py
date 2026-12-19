@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from core.api import create_app
 from core.settings import ServiceSettings
-from plugins.circuit.evaluation import evaluate
+from plugins.circuit.evaluation import evaluate, load_circuit
 from plugins.circuit.plugin import PluginCircuit
 
 
@@ -68,6 +68,55 @@ def renamed_circuit():
 class EvaluationTest(unittest.TestCase):
     def score(self, answer, teacher=None):
         return evaluate(json.dumps(answer), json.dumps(teacher or config()), 10)
+
+    def test_source_geometry_preserves_polarity_for_both_source_types(self):
+        for kind in ("voltage", "current"):
+            teacher = config()
+            teacher["public"]["allowed"] = [kind, "ground", "resistor"]
+            teacher["solution"]["topology"]["components"][0]["kind"] = kind
+            for angle in (0, 90, 180, 270):
+                for mirrored in (False, True):
+                    with self.subTest(kind=kind, angle=angle, mirrored=mirrored):
+                        answer = copy.deepcopy(teacher["solution"])
+                        answer["layout"] = {"components": {"source": {
+                            "x": 30, "y": 40, "rotation": angle, "mirrored": mirrored,
+                        }}}
+                        saved = load_circuit(json.dumps(answer)).model_dump_json()
+                        self.assertEqual(evaluate(saved, json.dumps(teacher), 10).punkteIst, 10)
+                        for item in answer["topology"]["wires"]:
+                            if item["start"]["id"] == "source":
+                                item["start"]["port"] = "b" if item["start"]["port"] == "a" else "a"
+                        self.assertEqual(self.score(answer, teacher).punkteIst, 2)
+
+    def test_fixed_and_free_ports_with_optional_labels(self):
+        teacher = config()
+        teacher["rules"]["weights"] = {"labels": 2, "values": 0}
+        ports = [{"id": "p1", "kind": "terminal", "label": "IN", "fixed": True},
+                 {"id": "p2", "kind": "terminal", "fixed": True}]
+        teacher["public"] = {"allowed": ["terminal", "diode"], "starter": {
+            "version": 1, "topology": {"components": ports}}}
+        teacher["solution"] = {"version": 1, "topology": {
+            "components": ports + [{"id": "d", "kind": "diode", "label": "D1"},
+                                   {"id": "probe", "kind": "terminal", "label": "+Ub"}],
+            "wires": [wire(1, ("p1", "a"), ("d", "a")), wire(2, ("p2", "a"), ("d", "b")),
+                      wire(3, ("probe", "a"), ("p2", "a"))],
+        }}
+        answer = copy.deepcopy(teacher["solution"])
+        parts, wires = answer["topology"]["components"], answer["topology"]["wires"]
+        parts[3]["id"] = wires[2]["start"]["id"] = "another"
+        answer["layout"] = {"components": {"p1": {"x": 30, "y": 20, "rotation": 270, "mirrored": True}}}
+        saved = load_circuit(json.dumps(answer)).model_dump_json()
+        self.assertEqual(evaluate(saved, json.dumps(teacher), 10).punkteIst, 10)
+        parts[3]["label"] = "OUT"
+        self.assertLess(self.score(answer, teacher).punkteIst, 10)
+        parts[3]["label"] = "+Ub"
+        wires[0]["end"]["port"], wires[1]["end"]["port"] = "b", "a"
+        self.assertLess(self.score(answer, teacher).punkteIst, 10)
+        parts[0]["fixed"] = False
+        self.assertEqual(self.score(answer, teacher).punkteIst, 0)
+        parts[0]["fixed"] = True
+        wires[0]["start"]["port"] = "b"
+        self.assertEqual(self.score(answer, teacher).punkteIst, 0)
 
     def test_equivalent_layout_ports_and_junctions(self):
         actual = renamed_circuit()
@@ -354,7 +403,7 @@ class ApiTest(unittest.TestCase):
         env = patch.dict("os.environ", {"RESOURCE_DIR": str(resources), "PLUGIN_REGISTER_ON_READY": "false"})
         env.start()
         self.addCleanup(env.stop)
-        settings = ServiceSettings.from_env("CircuitPlugin", "1.0", "/plugincircuit", "test", "MIT")
+        settings = ServiceSettings.from_env("CircuitPlugin", PluginCircuit.VERSION, "/plugincircuit", "test", "MIT")
         self.app = create_app(settings=settings, plugins=[PluginCircuit], logger=logging.getLogger(__name__))
         self.client = TestClient(self.app)
         self.addCleanup(self.client.close)
@@ -385,6 +434,26 @@ class ApiTest(unittest.TestCase):
                 for content in [json.dumps(public), reload["params"]["config"], preview, result]:
                     self.assertEqual("R_hidden" in content, bool(labels))
                     self.assertEqual("87654" in content, bool(values))
+
+    def test_fixed_port_name_is_public_even_when_free_labels_are_hidden(self):
+        teacher = config()
+        ports = [{"id": "p", "kind": "terminal", "label": "INPUT_A", "fixed": True},
+                 {"id": "q", "kind": "terminal", "label": "HIDDEN_B"}]
+        starter = {"version": 1, "topology": {"components": ports}}
+        teacher["public"] = {"allowed": ["terminal"], "starter": starter}
+        teacher["solution"] = starter
+        teacher["rules"]["weights"] = {"labels": 0}
+        req = dict(self.request, config=json.dumps(teacher))
+        dto = self.client.post("/open/loadplugindto", json=req).json()
+        public = json.loads(base64.b64decode(dto["jsonData"]))
+        fixed, free = public["starter"]["topology"]["components"]
+        self.assertEqual(fixed["label"], "INPUT_A")
+        self.assertIsNone(free["label"])
+        ports[0]["label"] = "CHANGED"
+        result = self.client.post("/open/renderpluginresult", json=dict(req, antwort=json.dumps(starter))).json()
+        self.assertIn("INPUT_A", result["source"])
+        self.assertNotIn("CHANGED", result["source"])
+        self.assertNotIn("HIDDEN_B", result["source"])
 
     def test_result_preserves_generic_numbers_only_from_the_answer(self):
         teacher = config()

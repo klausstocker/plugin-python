@@ -330,10 +330,16 @@ Circuit is an independent LeTTo plugin built on the shared Core. It uses an
 SVG editor with locally bundled JointJS and grades in Python. Its palette
 includes resistors, potentiometers, capacitors, inductors, diodes, Zener diodes,
 NPN and PNP transistors, operational amplifiers, thyristor-style controlled
-current valves, voltage and current sources, Input/Output terminals, and ground.
+current valves, voltage and current sources, Input/Output terminals, ports, and ground.
 Teachers configure the palette, starter circuit, reference circuit, weights and
 tolerances. Students wire terminals and junctions, enter values in SI units, and
 can undo or redo edits. A saved submission can also be rendered read-only.
+
+Circuit 1.1 marks the positive pin of voltage sources with a red plus and the
+outgoing pin of current sources with a red arrow. Both belong to pin `a` and
+follow rotation and mirroring. New sources and capacitors start vertically.
+Saved orientations are preserved. See the [Circuit verification report](plugins/circuit/Pruefbericht.md)
+for comparisons with the 15 Schaltungslabor examples.
 
 ### Local development
 
@@ -357,9 +363,12 @@ The student page also supports `?readonly=true`. These pages use local resources
   with component-port or junction endpoints. Layout contains positions,
   rotations in 90° increments, optional component mirroring (`mirrored`),
   optional wire vertices by ID, and an optional `wire_routes` map from wire IDs
-  to `orthogonal` or `normal`. JointJS routes wires around components using
-  `manhattan` for `orthogonal` and `metro` for `normal` (also the default for
-  older wires without a stored mode). The latter allows diagonal segments.
+  to `orthogonal` or `normal`. Missing modes default to `orthogonal`. The editor
+  tries clear straight tracks, elbows and two-bend routes around symbols,
+  junctions and captions, preferring fewer crossings, then fewer bends and
+  shorter distances. JointJS `manhattan` handles more complex routes.
+  Ctrl-click (⌘-click on macOS) selects `normal`, which allows diagonals via
+  JointJS `metro`. Clear straight sections between waypoints are simplified.
   The router uses the terminal directions after mirroring and rotation.
   Only user-placed vertices are saved. The JointJS `Vertices` tool edits these
   points on the selected wire. Crossing bridges are visual only. Dragging a
@@ -381,8 +390,12 @@ The student page also supports `?readonly=true`. These pages use local resources
   valves store anode, cathode and gate as ports `a`, `b` and `g`, respectively.
   Operational amplifiers distinguish both inputs, the output and both supply rails,
   and support direct output-to-input feedback.
-  Input/Output terminals are copied from the solution to the starter and retain
-  their identity for grading. An electrical match ignores other object IDs,
+  Input/Output terminals and ports (`kind: "terminal"`) with `fixed: true` are
+  copied from the solution to the starter and retain their identity for grading.
+  Ports have one pin `a` and an optional label. A fixed port keeps its public
+  name even at zero label weight. Free ports default to `fixed: false`, can
+  be placed independently, and have no visible name at zero label weight.
+  An electrical match ignores other object IDs,
   layout, wire routing and subdivisions of the same net.
 - The default relative weights for inventory, topology, values and labels are 2, 5, 3 and 0.
   Values and case-sensitive labels score only when topology matches. Interchangeable
@@ -940,7 +953,7 @@ Externe Open-API (wie Java `@RequestMapping("/pluginpython/api/open")`):
 
 ## Build-/Commit-Anzeige im Konfigurationsdialog
 - Die Konfigurationsdialoge von Python und C++ vergleichen im Tab `Configuration` den eingebetteten Skript-Hash mit dem Build-Hash des jeweiligen Backends.
-- Circuit zeigt im Tab `Configuration` die Hashes beider Skripte und des Servers. Im Schülereditor steht der Vergleich unter `Build-Info`. Abweichungen werden rot markiert. Der Docker-Build setzt den Commit in beide Circuit-Skripte ein. Der Server-Hash kommt von `GET /plugincircuit/buildhash`. Falls der Abruf fehlschlägt, bleibt das Feld leer.
+- Circuit zeigt die Plugin-Version und die Hashes beider Skripte und des Servers ausschließlich im Tab `Configuration` der Lehrkraft. Abweichungen werden rot markiert. Der Docker-Build setzt den Commit in beide Circuit-Skripte ein. Version und Server-Hash kommen von `GET /plugincircuit/buildhash`. Schülereditor, Vorschau und Ergebnis laden keine Build-Informationen.
 - Der JavaScript-Wert steht als String direkt in `plugins/programming/resources/plugins/Python/PythonConfigScript.js` (`PYTHON_CONFIG_SCRIPT_COMMIT_HASH`) und wird nicht vom Python-Backend in die JavaScript-Parameter injiziert; der Backend-Endpunkt liest denselben Build-Wert aus `PLUGIN_BUILD_HASH`.
 - Automatische Aktualisierung:
   1. `build.bat` läuft relativ zu seinem eigenen Verzeichnis (`%~dp0`) und fragt Git nur ab, wenn dort `.git` existiert. Dadurch wird `fatal: Needed a single revision` vermieden, wenn das Skript außerhalb eines Git-Checkouts liegt.

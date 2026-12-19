@@ -24,11 +24,16 @@ def public_config(raw: dict, answer: Circuit | None = None) -> PublicConfig:
                 weights = Weights.model_validate(rules.get("weights", {}) if isinstance(rules, dict) else {})
                 settings.edit_labels = bool(weights.labels)
                 settings.edit_values = bool(weights.values)
+            fixed_labels = {p.id: p.label for p in settings.starter.topology.components
+                            if p.kind == "terminal" and p.fixed}
             if answer is not None:
                 settings.starter = answer
             for part in settings.starter.topology.components:
                 # Only a saved student answer can carry a generic number across result rendering.
-                if not settings.edit_labels and (answer is None or not re.fullmatch(
+                if part.kind == "terminal" and not settings.edit_labels:
+                    # A fixed port's name is part of the task. Free labels stay private.
+                    part.label = fixed_labels.get(part.id) if part.fixed else None
+                elif not settings.edit_labels and (answer is None or not re.fullmatch(
                         r"(?:[RCLDTUI]|OP|Th|IO|GND)[1-9][0-9]*", part.label or "")):
                     part.label = None
                 if not settings.edit_values:
@@ -56,7 +61,7 @@ def dev_example() -> dict:
 class PluginCircuit(BasePlugin):
     TYPE = RESOURCE_NAME = "Circuit"
     SERVICEPATH = "/plugincircuit"
-    VERSION = "1.0"
+    VERSION = "1.1"
     PLUGIN_TYPE = "circuit.PluginCircuit"
     CONFIG_MODEL = PublicConfig
     INIT_JS = "initPluginCircuit"

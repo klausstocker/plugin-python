@@ -6,6 +6,8 @@ var LeTToCircuit = (() => {
     const bendLimit = 32;
     const wireClearance = 4;
     const inputOutputKind = "input_output";
+    const isFixedTerminal = part => part?.kind === inputOutputKind || (part?.kind === "terminal" && part.fixed === true);
+    const markerColor = "#DC2626";
     const twoPorts = [["a", 0, 20], ["b", symbolWidth, 20]];
     const resistorPath = "M0 20H15 M15 12H45V28H15Z M45 20H60";
     const diodeBody = "M0 20H18 M18 8L40 20L18 32Z M40 20H60";
@@ -20,7 +22,7 @@ var LeTToCircuit = (() => {
             path: resistorPath + " M30 0V12 M26 7L30 12L34 7", value: 1000,
             ports: [...twoPorts, ["w", 30, 0]],
             portLabels: {a: "Endanschluss A", b: "Endanschluss B", w: "Schleifer"}},
-        capacitor: {label: "Kondensator", unit: "F", path: "M0 20H26 M26 7V33 M34 7V33 M34 20H60", value: 0.000001},
+        capacitor: {label: "Kondensator", unit: "F", path: "M0 20H26 M26 7V33 M34 7V33 M34 20H60", value: 0.000001, rotation: 90},
         inductor: {label: "Spule", unit: "H", path: "M0 20H10 A5 7 0 0 1 20 20 A5 7 0 0 1 30 20 A5 7 0 0 1 40 20 A5 7 0 0 1 50 20 H60", value: 0.001},
         diode: {label: "Diode", path: diodePath},
         zener: {label: "Zenerdiode", unit: "V", path: diodeBody + " M35 8H40V32H45", value: 5.1,
@@ -37,10 +39,14 @@ var LeTToCircuit = (() => {
                 out: "Ausgang", v_plus: "Positive Versorgung (V+)", v_minus: "Negative Versorgung (V−)"},
         },
         valve: {label: "Stromventil", path: diodePath + " M34.5 23L40 32V40", ports: [...twoPorts, ["g", 40, 40]]},
-        voltage: {label: "Spannungsquelle", unit: "V", path: sourcePath + " M14 20H46", value: 5,
+        voltage: {label: "Spannungsquelle", unit: "V", path: sourcePath + " M14 20H46", value: 5, rotation: 90,
+            marker: {d: "M3 10H13 M8 5V15", stroke: markerColor, "stroke-width": 2, fill: "none"},
             portLabels: {a: "Pluspol", b: "Minuspol"}},
-        current: {label: "Stromquelle", unit: "A", path: sourcePath + " M30 4V36", value: 1,
+        current: {label: "Stromquelle", unit: "A", path: sourcePath + " M30 4V36", value: 1, rotation: 90,
+            marker: {d: "M5 20L14 16V24Z", fill: markerColor, stroke: "none"},
             portLabels: {a: "Stromausgang", b: "Stromeingang"}},
+        terminal: {label: "Port", path: "M27 20a6 6 0 1 1 -12 0a6 6 0 1 1 12 0 M27 20H60",
+            ports: [["a", symbolWidth, 20]], portLabels: {a: "Anschluss"}},
         [inputOutputKind]: {label: "Input/Output", path: "M5 8H34L47 20L34 32H5Z M47 20H60",
             ports: [["a", symbolWidth, 20]], portLabels: {a: "Input/Output"}},
         ground: {label: "Masse", path: "M30 0V15 M17 15H43 M21 21H39 M26 27H34", ports: [["a", 30, 0]]},
@@ -62,6 +68,10 @@ var LeTToCircuit = (() => {
         const parts = diagram.topology.components;
         const used = new Set();
         for (const part of parts) {
+            if (part.kind === "terminal") {
+                if (!editLabels && !part.fixed) delete part.label;
+                continue;
+            }
             if (!editLabels) {
                 const prefix = designators[part.kind];
                 if (typeof part.label === "string" && part.label.startsWith(prefix)
@@ -74,7 +84,7 @@ var LeTToCircuit = (() => {
             if (!editValues) delete part.value;
         }
         for (const part of parts) {
-            if (!part.label) part.label = nextLabel(parts, part.kind);
+            if (part.kind !== "terminal" && !part.label) part.label = nextLabel(parts, part.kind);
         }
     }
 
@@ -105,6 +115,103 @@ var LeTToCircuit = (() => {
             const side = x === 0 ? 3 : x === symbolWidth ? 1 : y === 0 ? 0 : 2;
             return {id, x, y, direction: directions[(side + rotation / 90) % 4]};
         });
+    }
+
+    const samePoint = (a, b) => a.x === b.x && a.y === b.y;
+    const direction = (a, b) => a.x === b.x ? (a.y < b.y ? "bottom" : "top")
+        : (a.x < b.x ? "right" : "left");
+    const boxAt = (x, y, w, h) => ({left: x - w / 2, right: x + w / 2, top: y - h / 2, bottom: y + h / 2});
+    const intersects = (a, b) => a.left <= b.right && a.right >= b.left && a.top <= b.bottom && a.bottom >= b.top;
+    const contains = (box, p) => p.x >= box.left && p.x <= box.right && p.y >= box.top && p.y <= box.bottom;
+    const segmentBox = (a, b) => boxAt((a.x + b.x) / 2, (a.y + b.y) / 2, Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+
+    // Simplify only the rendered path. Explicit bends remain available to the vertex tool.
+    function compactPath(points) {
+        const path = [];
+        for (const p of points) {
+            const b = path.at(-1), a = path.at(-2);
+            if (b && samePoint(b, p)) continue;
+            if (a && (b.x - a.x) * (p.y - b.y) === (b.y - a.y) * (p.x - b.x)
+                    && (b.x - a.x) * (p.x - b.x) + (b.y - a.y) * (p.y - b.y) > 0) path.pop();
+            path.push(p);
+        }
+        return path;
+    }
+
+    // Try straight runs, elbows and two-bend detours before asking JointJS for a longer route.
+    function shortRoute(start, end, from, to, boxes, traffic = [], previous = null) {
+        if (samePoint(start, end)) return [start];
+        let best = null, bestCrossings = Infinity, bestLength = Infinity;
+        function consider(...via) {
+            const points = compactPath([start, ...via, end]);
+            if (from && direction(start, points[1]) !== from) return;
+            if (to && direction(end, points.at(-2)) !== to) return;
+            if (previous && direction(start, points[1]) === direction(start, previous)) return;
+            let length = 0, crossings = 0;
+            for (let i = 1; i < points.length; i++) {
+                const a = points[i - 1], b = points[i];
+                const segment = segmentBox(a, b);
+                if (boxes.some(box => intersects(box, segment)
+                        && !(i === 1 && contains(box, start))
+                        && !(i === points.length - 1 && contains(box, end)))) return;
+                length += Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+                for (const other of traffic) {
+                    if (!intersects(segment, other)) continue;
+                    const width = Math.min(segment.right, other.right) - Math.max(segment.left, other.left);
+                    const height = Math.min(segment.bottom, other.bottom) - Math.max(segment.top, other.top);
+                    // A shared track looks like a connection. Prefer a single crossing with a bridge.
+                    crossings += width > 0 || height > 0 ? 3 : 1;
+                }
+            }
+            if (crossings < bestCrossings || (crossings === bestCrossings &&
+                    (points.length < best.length || (points.length === best.length && length < bestLength)))) {
+                best = points;
+                bestCrossings = crossings;
+                bestLength = length;
+            }
+        }
+        if (start.x === end.x || start.y === end.y) {
+            consider();
+            if (best) return best;
+        } else {
+            consider({x: start.x, y: end.y});
+            consider({x: end.x, y: start.y});
+            if (bestCrossings === 0) return best;
+        }
+        const xs = new Set([start.x + grid, start.x - grid, end.x - grid, end.x + grid]);
+        const ys = new Set([start.y + grid, start.y - grid, end.y - grid, end.y + grid]);
+        for (const box of boxes) {
+            xs.add(Math.floor((box.left - 1) / grid) * grid);
+            xs.add(Math.ceil((box.right + 1) / grid) * grid);
+            ys.add(Math.floor((box.top - 1) / grid) * grid);
+            ys.add(Math.ceil((box.bottom + 1) / grid) * grid);
+        }
+        if (start.y !== end.y) for (const x of xs) {
+            if (x >= grid && x !== start.x && x !== end.x) consider({x, y: start.y}, {x, y: end.y});
+        }
+        if (start.x !== end.x) for (const y of ys) {
+            if (y >= grid && y !== start.y && y !== end.y) consider({x: start.x, y}, {x: end.x, y});
+        }
+        return best;
+    }
+
+    // Metro can add small diagonal detours even between two aligned manual vertices.
+    // Shorten only consecutive legs whose pins face the free straight track.
+    function straightenLegs(route, via, from, to, boxes) {
+        let start = 0;
+        const path = [route[0]];
+        for (const end of [...via, route.at(-1)]) {
+            const stop = route.findIndex((p, i) => i > start && samePoint(p, end));
+            if (stop < 0) return route;
+            const a = route[start];
+            const aligned = a.x === end.x || a.y === end.y;
+            const direct = aligned && stop > start + 1 && shortRoute(a, end, start ? null : from,
+                stop === route.length - 1 ? to : null, boxes);
+            if (direct?.length === 2) path.push(end);
+            else path.push(...route.slice(start + 1, stop + 1));
+            start = stop;
+        }
+        return path;
     }
 
     const empty = () => ({
@@ -155,16 +262,23 @@ var LeTToCircuit = (() => {
     }
 
     function syncInputOutputs(diagram, reference) {
-        const referenceIds = new Set(reference.topology.components
-            .filter(part => part.kind === inputOutputKind).map(part => part.id));
+        const referenceIds = new Set(reference.topology.components.filter(isFixedTerminal).map(part => part.id));
         const obsolete = new Set(diagram.topology.components
-            .filter(part => part.kind === inputOutputKind && !referenceIds.has(part.id)).map(part => part.id));
+            .filter(part => isFixedTerminal(part) && !referenceIds.has(part.id)).map(part => part.id));
         if (obsolete.size) removeObjects(diagram, obsolete);
 
-        const existingIds = new Set(diagram.topology.components.map(part => part.id));
+        const existing = new Map(diagram.topology.components.map(part => [part.id, part]));
         let changed = obsolete.size > 0;
         reference.topology.components.forEach((part, index) => {
-            if (!referenceIds.has(part.id) || existingIds.has(part.id)) return;
+            if (!referenceIds.has(part.id)) return;
+            const current = existing.get(part.id);
+            if (current) {
+                if (part.kind === "terminal" && current.label !== part.label) {
+                    current.label = part.label;
+                    changed = true;
+                }
+                return;
+            }
             diagram.topology.components.push({...part});
             diagram.layout.components[part.id] = {...(reference.layout.components[part.id] || defaultPlacement(index))};
             changed = true;
@@ -192,14 +306,23 @@ var LeTToCircuit = (() => {
         return control;
     }
 
-    function symbolPreview(path) {
+    function symbolPreview({path, marker, rotation = 0}) {
         const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
         svg.setAttribute("class", "circuit-symbol-preview");
-        svg.setAttribute("viewBox", "-2 -2 64 44");
+        svg.setAttribute("viewBox", rotation ? "8 -12 44 64" : "-2 -2 64 44");
         svg.setAttribute("aria-hidden", "true");
         const shape = document.createElementNS(svg.namespaceURI, "path");
         shape.setAttribute("d", path);
-        svg.append(shape);
+        const group = document.createElementNS(svg.namespaceURI, "g");
+        group.setAttribute("transform", `rotate(${rotation} 30 20)`);
+        group.append(shape);
+        if (marker) {
+            const mark = document.createElementNS(svg.namespaceURI, "path");
+            for (const [key, value] of Object.entries(marker)) mark.setAttribute(key, value);
+            mark.setAttribute("pointer-events", "none");
+            group.append(mark);
+        }
+        svg.append(group);
         return svg;
     }
 
@@ -258,6 +381,7 @@ var LeTToCircuit = (() => {
 
     function createBuildInfo(service, scripts = []) {
         const info = node("div", {className: "build-info circuit-build-info"});
+        const pluginVersion = addValue("Circuit", "–");
         const versions = new Map(scripts);
         versions.set("Editorskript", CIRCUIT_SCRIPT_COMMIT_HASH);
         const scriptValues = Array.from(versions, ([label, hash]) => addValue(label, hash || "unknown"));
@@ -278,7 +402,9 @@ var LeTToCircuit = (() => {
             try {
                 const response = await fetch(service + "/buildhash", {cache: "no-store"});
                 if (!response.ok) return;
-                ({commitHash: hash} = await response.json());
+                const data = await response.json();
+                if (data.version) pluginVersion.textContent = data.version;
+                hash = data.commitHash;
             } catch (_) {
                 return;
             }
@@ -393,8 +519,6 @@ var LeTToCircuit = (() => {
             .letto-circuit .circuit-build-info .build-mismatch-text,
             .letto-circuit .circuit-build-info [role="status"] { color: var(--circuit-danger); }
             .letto-circuit .circuit-build-info [role="status"]:empty { display: none; }
-            .letto-circuit .circuit-build-details { margin: 4px 8px; }
-            .letto-circuit .circuit-build-details summary { cursor: pointer; color: var(--circuit-muted); }
             .letto-circuit.circuit-config {
                 display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
                 align-items: start; gap: 8px;
@@ -449,9 +573,11 @@ var LeTToCircuit = (() => {
         // across all route searches until an element moves or the diagram is rebuilt.
         let obstacles;
         graph.on("change:position", () => { obstacles = null; });
+        function obstacleBoxes() {
+            return obstacles ??= [...graph.getElements().map(bodyBox), ...captionBoxes.values()];
+        }
         function isPointObstacle(position) {
-            obstacles ??= graph.getElements().map(cell => cell.getBBox({rotate: true}).inflate(wireClearance));
-            return obstacles.some(box => box.containsPoint(position));
+            return obstacleBoxes().some(box => contains(box, position));
         }
 
         const tools = node("div", {className: "circuit-tools"});
@@ -507,8 +633,8 @@ var LeTToCircuit = (() => {
 
         const selection = () => diagram.topology.components.find(part => part.id === selected);
         const isJunction = cell => cell.get("type") === "circuit.Junction";
-        const isLockedInputOutput = part => !editInputOutputs && part?.kind === inputOutputKind;
-        const inputOutputCount = circuit => circuit.topology.components.filter(part => part.kind === inputOutputKind).length;
+        const isLockedInputOutput = part => !editInputOutputs && isFixedTerminal(part);
+        const inputOutputCount = circuit => circuit.topology.components.filter(isFixedTerminal).length;
         function editPlacement(edit) {
             change(() => {
                 const pos = diagram.layout.components[selected] ??= {...graph.getCell(selected).position()};
@@ -555,8 +681,21 @@ var LeTToCircuit = (() => {
             const part = selection();
             if (!editLabels || !part) return;
             const label = designation.value.trim();
-            if (!label) designation.value = part.label;
+            if (!label && part.kind === "terminal") change(() => { delete part.label; });
+            else if (!label) designation.value = part.label;
             else change(() => { part.label = label; });
+        });
+        const fixed = node("input", {type: "checkbox"});
+        const fixedLabel = node("label");
+        fixedLabel.append(fixed, "Port vorgeben");
+        fixed.addEventListener("change", () => {
+            const part = selection();
+            if (!editInputOutputs || part?.kind !== "terminal") return;
+            if (fixed.checked && !canFitInputOutputs(inputOutputCount(diagram) + 1)) {
+                refresh("Für einen weiteren Port ist in der Startschaltung kein Platz mehr.");
+                return;
+            }
+            change(() => { part.fixed = fixed.checked; });
         });
         const value = numberInput();
         const valueLabel = node("label");
@@ -580,6 +719,7 @@ var LeTToCircuit = (() => {
             logo.addEventListener("error", () => logo.remove(), {once: true});
             tools.append(logo, rotate, mirror, remove, undo, redo, cancel);
             if (editLabels) tools.append(designationLabel);
+            if (editInputOutputs) tools.append(fixedLabel);
             if (editValues) tools.append(valueLabel, unit);
         }
 
@@ -633,7 +773,8 @@ var LeTToCircuit = (() => {
             const available = types.filter(type => Object.hasOwn(kinds, type)
                 && (editInputOutputs || type !== inputOutputKind));
             for (const type of [...available, "junction"]) {
-                const {label, path} = type === "junction" ? junction : kinds[type];
+                const symbol = type === "junction" ? junction : kinds[type];
+                const {label} = symbol;
                 const control = button("", event => {
                     if (suppressPaletteClick && event.detail) return;
                     chooseTool(placement === type ? null : type);
@@ -641,7 +782,7 @@ var LeTToCircuit = (() => {
                 control.addEventListener("pointerdown", event => startPaletteDrag(event, type));
                 control.title = label;
                 control.setAttribute("aria-label", label);
-                control.append(symbolPreview(path));
+                control.append(symbolPreview(symbol));
                 actions.set(type, control);
                 palette.append(control);
             }
@@ -661,7 +802,9 @@ var LeTToCircuit = (() => {
             const junctionSelected = selectedCell && isJunction(selectedCell);
             const wireSelected = selectedCell?.isLink();
             cancel.disabled = !pending && !placement && !wireSelected && !junctionSelected;
-            designationLabel.hidden = !part;
+            designationLabel.hidden = !part || (part.kind === "terminal" && isLockedInputOutput(part));
+            fixedLabel.hidden = part?.kind !== "terminal";
+            fixed.checked = Boolean(part?.fixed);
             designation.value = part?.label ?? "";
             const symbol = editValues && part && kinds[part.kind]?.unit;
             valueLabel.hidden = unit.hidden = !symbol;
@@ -702,36 +845,105 @@ var LeTToCircuit = (() => {
             updatePreview();
         }
 
+        const measure = document.createElement("canvas").getContext("2d");
+        measure.font = "12px Arial";
+        const captionBoxes = new Map();
+
+        function bodyBox(cell) {
+            const {x, y} = cell.position();
+            if (isJunction(cell)) return boxAt(x, y, 10, 10);
+            const vertical = cell.angle() % 180;
+            const kind = cell.get("kind");
+            // Leave space above flat symbols for tracks and manually placed bends.
+            const h = ({resistor: 18, inductor: 16, diode: 26, zener: 26, capacitor: 28,
+                terminal: 14, input_output: 26, ground: 34})[kind] || 40;
+            const w = kind === "ground" ? 30 : symbolWidth;
+            return boxAt(x + 30, y + 20, (vertical ? h : w) + 2 * wireClearance,
+                (vertical ? w : h) + 2 * wireClearance);
+        }
+
+        function layoutCaptions() {
+            const elements = graph.getElements();
+            const reserved = elements.map(bodyBox);
+            for (const p of Object.values(diagram.layout.wires).flat()) reserved.push(boxAt(p.x, p.y, 6, 6));
+            for (const cell of elements) {
+                if (isJunction(cell)) continue;
+                const origin = cell.position();
+                for (const port of cell.getPorts()) {
+                    const {x, y} = cell.getPortsPositions(port.group)[port.id];
+                    const pin = new joint.g.Point(x, y).rotate({x: 30, y: 20}, -cell.angle()).offset(origin.x, origin.y);
+                    const dx = port.direction === "left" ? -1 : port.direction === "right" ? 1 : 0;
+                    const dy = port.direction === "top" ? -1 : port.direction === "bottom" ? 1 : 0;
+                    reserved.push(boxAt(pin.x + dx * 10, pin.y + dy * 10, 10 + Math.abs(dx) * 20, 10 + Math.abs(dy) * 20));
+                }
+            }
+            captionBoxes.clear();
+            for (const cell of elements) {
+                if (isJunction(cell)) continue;
+                const text = cell.attr("caption/text");
+                if (!text) continue;
+                const {x, y} = cell.position();
+                const vertical = Boolean(cell.angle() % 180);
+                const length = Math.ceil(measure.measureText(text).width) + 6;
+                const w = vertical ? 18 : length, h = vertical ? length : 18;
+                const candidates = [];
+                function offer(dx, dy) {
+                    const box = boxAt(x + 30 + dx, y + 20 + dy, w, h);
+                    const hits = reserved.filter(other => intersects(box, other)).length;
+                    const outside = box.top < 0 || box.left < 0;
+                    candidates.push({dx, dy, box, cost: hits + (outside ? 10 : 0)});
+                }
+                const offset = Math.ceil(length / 2) + 7;
+                const side = (along, across) => vertical ? offer(across, along) : offer(along, across);
+                if (cell.get("kind") === "ground") {
+                    side(0, cell.angle() >= 180 ? -32 : 32);
+                    side(-offset - 15, 0);
+                    side(offset + 15, 0);
+                }
+                for (const dist of [29, 36]) {
+                    for (const sign of [1, -1]) {
+                        side(0, sign * dist);
+                        side(-offset, sign * dist);
+                        side(offset, sign * dist);
+                    }
+                }
+                const chosen = candidates.reduce((a, b) => a.cost <= b.cost ? a : b);
+                const {dx, dy, box} = chosen;
+                cell.attr("caption/transform", `translate(30 20) rotate(${-cell.angle()}) translate(${dx} ${dy}) rotate(${vertical ? -90 : 0})`);
+                reserved.push(box);
+                captionBoxes.set(cell.id, box);
+            }
+            obstacles = null;
+        }
+
         function addPart(part, index, wireCounts) {
             if (!Object.hasOwn(kinds, part.kind)) return;
             const data = kinds[part.kind];
             const pos = diagram.layout.components[part.id] || defaultPlacement(index);
             const ports = componentPorts(part.kind, pos);
-            let label = part.label;
+            let label = part.label || "";
             if (editValues && data.unit && part.value != null) {
                 const display = displayValue(part.value, data.unit);
                 label += ", " + display.number + " " + display.unit;
             }
             const transform = pos.mirrored ? `translate(${symbolWidth} 0) scale(-1 1)` : null;
-            // Keep the caption below horizontal parts and readable bottom-to-top beside vertical parts.
-            const flipCaption = pos.rotation === 90 || pos.rotation === 180;
-            const captionSide = pos.rotation % 180 ? "right" : "bottom";
-            const captionY = ports.some(port => port.direction === captionSide) ? 57 : 49;
             const cursor = editable ? "pointer" : "default";
             const element = new joint.dia.Element({
-                type: "circuit.Component", id: part.id, position: {x: pos.x, y: pos.y}, angle: pos.rotation || 0,
+                type: "circuit.Component", id: part.id, kind: part.kind, position: {x: pos.x, y: pos.y}, angle: pos.rotation || 0,
                 size: {width: symbolWidth, height: 40},
                 markup: [
                     {tagName: "rect", selector: "selectionArea"},
                     {tagName: "path", selector: "symbol"},
+                    ...(data.marker ? [{tagName: "path", selector: "marker"}] : []),
                     {tagName: "text", selector: "caption"},
                 ],
                 attrs: {
                     selectionArea: {x: -5, y: -5, width: symbolWidth + 10, height: 50, fill: "transparent",
                         pointerEvents: editable ? "all" : "none", cursor},
                     symbol: {d: data.path, transform, stroke, strokeWidth: 2, fill: "none", pointerEvents: "all", cursor},
-                    caption: {text: label, x: symbolWidth / 2, y: captionY, textAnchor: "middle", fill: stroke, fontSize: 12,
-                        transform: flipCaption ? `rotate(180 ${symbolWidth / 2} 20)` : null, cursor},
+                    ...(data.marker ? {marker: {...data.marker, transform, pointerEvents: "none"}} : {}),
+                    caption: {text: label, textAnchor: "middle", textVerticalAnchor: "middle",
+                        fill: stroke, fontSize: 12, fontFamily: "Arial", cursor},
                 },
                 ports: {
                     groups: Object.fromEntries(ports.map(({id: key, x, y}) => {
@@ -767,7 +979,7 @@ var LeTToCircuit = (() => {
         }
 
         function wireRoute(id) {
-            return diagram.layout.wire_routes[id] === "orthogonal" ? "orthogonal" : "normal";
+            return diagram.layout.wire_routes[id] === "normal" ? "normal" : "orthogonal";
         }
 
         const linkEndpoint = ({id, port}) => ({id, port: port ?? "junction"});
@@ -785,9 +997,28 @@ var LeTToCircuit = (() => {
                 // A component may temporarily cover a saved bend. Keep it in the layout for later.
                 const via = points.filter(p => !isPointObstacle(p));
                 const {sourceAnchor: a, targetAnchor: b} = view;
-                // Facing pins one grid step apart have no free routing point between them.
-                if (!via.length && (a.x === b.x || a.y === b.y) && a.distance(b) <= grid) return [];
-                return route(via, args, view);
+                const bends = path => compactPath(path).slice(1, -1).map(p => new joint.g.Point(p.x, p.y));
+                if (mode === "orthogonal") {
+                    // Consider only earlier wires so a redraw never depends on a later wire's old route.
+                    const traffic = [];
+                    for (const link of graph.getLinks()) {
+                        if (link === view.model) break;
+                        if ([link.source(), link.target()].some(e => same(e, source) || same(e, target))) continue;
+                        const other = paper.findViewByModel(link);
+                        if (!other?.route || !other.sourceAnchor || !other.targetAnchor) continue;
+                        const path = [other.sourceAnchor, ...other.route, other.targetAnchor];
+                        for (let i = 1; i < path.length; i++) traffic.push(segmentBox(path[i - 1], path[i]));
+                    }
+                    const path = [a];
+                    for (const end of [...via, b]) {
+                        const leg = shortRoute(path.at(-1), end, path.length === 1 ? from : null,
+                            end === b ? to : null, obstacleBoxes(), traffic, path.at(-2));
+                        if (!leg) break;
+                        path.push(...leg.slice(1));
+                        if (end === b) return bends(path);
+                    }
+                }
+                return bends(straightenLegs([a, ...route(via, args, view), b], via, from, to, obstacleBoxes()));
             }
             return {source, target, vertices, router};
         }
@@ -827,8 +1058,39 @@ var LeTToCircuit = (() => {
             }));
         }
 
+        // A shared rail can fork before its electrical junction (e.g. a rectifier bridge).
+        // Only compare wires with the same endpoint. An ordinary crossing never gets a dot.
+        let branches;
+        function markBranches() {
+            branches?.remove();
+            branches = joint.V("g", {class: "circuit-branches", "pointer-events": "none"});
+            const runs = new Map();
+            function record(end, a, b) {
+                if (!b || samePoint(a, b) || (a.x !== b.x && a.y !== b.y)) return;
+                const key = portKey(end.id, end.port) + ":" + direction(a, b);
+                if (!runs.has(key)) runs.set(key, new Map());
+                runs.get(key).set(a.distance(b), b);
+            }
+            for (const link of graph.getLinks()) {
+                if (link === preview) continue;
+                const view = paper.findViewByModel(link);
+                if (!view?.route) continue;
+                record(link.source(), view.sourceAnchor, view.route[0] || view.targetAnchor);
+                record(link.target(), view.targetAnchor, view.route.at(-1) || view.sourceAnchor);
+            }
+            for (const run of runs.values()) {
+                if (run.size < 2) continue;
+                const longest = Math.max(...run.keys());
+                for (const [length, p] of run) {
+                    if (length < longest) branches.append(joint.V("circle", {cx: p.x, cy: p.y, r: 4, fill: stroke}));
+                }
+            }
+            branches.appendTo(paper.getLayerView("front").el);
+        }
+
         function rerouteWires() {
             for (const link of graph.getLinks()) paper.findViewByModel(link)?.requestConnectionUpdate();
+            markBranches();
         }
 
         function saveVertices(link) {
@@ -849,6 +1111,8 @@ var LeTToCircuit = (() => {
                 if (vertices.length) diagram.layout.wires[link.id] = vertices;
                 else delete diagram.layout.wires[link.id];
             }, false);
+            layoutCaptions();
+            rerouteWires();
             resize();
         }
 
@@ -859,8 +1123,6 @@ var LeTToCircuit = (() => {
         graph.on("change:vertices", (link, vertices, options) => {
             if (!options.ui || graph.hasActiveBatch(["vertex-add", "vertex-move"])) return;
             saveVertices(link);
-            // Without a batch end, JointJS does not refresh bridges on the other wires.
-            rerouteWires();
         });
 
         function closestWirePoint(view, position) {
@@ -894,12 +1156,13 @@ var LeTToCircuit = (() => {
         function showPartPreview(type, target) {
             if (!partPreview || partPreview.attr("data-kind") !== type) {
                 partPreview?.remove();
-                const {path, ports = twoPorts} = type === "junction" ? {...junction, ports: []} : kinds[type];
+                const {path, marker, ports = twoPorts} = type === "junction" ? {...junction, ports: []} : kinds[type];
                 partPreview = joint.V("g", {
                     class: "circuit-part-preview", "data-kind": type, "aria-hidden": "true",
                     "pointer-events": "none", fill: "none", stroke: "#3880ff", "stroke-width": 2,
                 }, [
                     joint.V("path", {d: path}),
+                    ...(marker ? [joint.V("path", {...marker, "pointer-events": "none"})] : []),
                     ...ports.map(([, cx, cy]) => joint.V("circle", {
                         cx, cy, r: 5, fill: "var(--circuit-bg)", "stroke-width": 1.5,
                     })),
@@ -909,7 +1172,7 @@ var LeTToCircuit = (() => {
             const mouse = target.wire ? closestWirePoint(target.wire, target) : target;
             const {x, y} = type === "junction"
                 ? {x: mouse.x - symbolWidth / 2, y: mouse.y - 20} : partPosition(mouse.x, mouse.y);
-            partPreview.attr("transform", `translate(${x} ${y})`);
+            partPreview.attr("transform", `translate(${x} ${y}) rotate(${kinds[type]?.rotation || 0} 30 20)`);
         }
 
         function updatePreview(event) {
@@ -953,8 +1216,9 @@ var LeTToCircuit = (() => {
         function resize() {
             const extents = [...graph.getElements().map(cell => cell.getBBox().bottomRight()),
                 ...Object.values(diagram.layout.wires).flat()];
-            paper.setDimensions(Math.max(stage.clientWidth, 320, ...extents.map(p => p.x + 65)),
-                Math.max(368, ...extents.map(p => p.y + 55)));
+            const captions = [...captionBoxes.values()];
+            paper.setDimensions(Math.max(stage.clientWidth, 320, ...extents.map(p => p.x + 65), ...captions.map(b => b.right + 4)),
+                Math.max(368, ...extents.map(p => p.y + 55), ...captions.map(b => b.bottom + 4)));
         }
 
         function draw() {
@@ -970,7 +1234,9 @@ var LeTToCircuit = (() => {
             }
             diagram.topology.components.forEach((part, index) => addPart(part, index, wireCounts));
             diagram.topology.junctions.forEach(addJunction);
+            layoutCaptions();
             diagram.topology.wires.forEach(addWire);
+            markBranches();
             resize();
             refresh();
         }
@@ -993,11 +1259,11 @@ var LeTToCircuit = (() => {
             const restored = read(from.at(-1));
             if (inputOutputReference) syncInputOutputs(restored, inputOutputReference);
             if (restored.topology.components.length > componentLimit) {
-                refresh("Die vorgegebenen Input/Output-Anschlüsse und Bauteile überschreiten zusammen das Bauteillimit.");
+                refresh("Die vorgegebenen Anschlüsse und Bauteile überschreiten zusammen das Bauteillimit.");
                 return;
             }
             if (editInputOutputs && !canFitInputOutputs(inputOutputCount(restored))) {
-                refresh("Für die Input/Output-Anschlüsse ist in der Startschaltung kein Platz mehr.");
+                refresh("Für die vorgegebenen Anschlüsse ist in der Startschaltung kein Platz mehr.");
                 return;
             }
             to.push(JSON.stringify(diagram));
@@ -1063,6 +1329,7 @@ var LeTToCircuit = (() => {
                 refresh("Das Bauteil- oder Knotenlimit ist erreicht.");
                 return;
             }
+            const fixedPort = type === "terminal" && editInputOutputs && canFitInputOutputs(inputOutputCount(diagram) + 1);
             if (type === inputOutputKind && !canFitInputOutputs(inputOutputCount(diagram) + 1)) {
                 refresh("Für weitere Input/Output-Anschlüsse ist in der Startschaltung kein Platz mehr.");
                 return;
@@ -1074,10 +1341,12 @@ var LeTToCircuit = (() => {
                     diagram.layout.junctions[selected] = point(x, y);
                 } else {
                     const parts = diagram.topology.components;
-                    const part = {id: selected, kind: type, label: nextLabel(parts, type)};
+                    const part = {id: selected, kind: type};
+                    if (type !== "terminal") part.label = nextLabel(parts, type);
+                    if (fixedPort) part.fixed = true;
                     if (editValues && kinds[type].unit) part.value = kinds[type].value;
                     parts.push(part);
-                    diagram.layout.components[selected] = {...partPosition(x, y), rotation: 0};
+                    diagram.layout.components[selected] = {...partPosition(x, y), rotation: kinds[type].rotation || 0};
                 }
                 placement = null;
             });
@@ -1111,6 +1380,7 @@ var LeTToCircuit = (() => {
                 stage.focus({preventScroll: true});
                 selected = cell.id;
             }
+            layoutCaptions();
             // JointJS only reroutes connected wires automatically when an obstacle moves.
             rerouteWires();
             change(() => {
@@ -1249,9 +1519,9 @@ var LeTToCircuit = (() => {
     }
 
     return {empty, read, readPublicConfig, serviceBase, root, openEditor, kinds, componentPorts,
-        prepareComponents, displayValue, scaleValue,
+        prepareComponents, displayValue, scaleValue, compactPath, shortRoute, straightenLegs,
         node, numberInput, statusLine, button, symbolPreview, createBuildInfo,
-        componentLimit, inputOutputKind, syncInputOutputs, scriptBuildHash: CIRCUIT_SCRIPT_COMMIT_HASH};
+        componentLimit, inputOutputKind, isFixedTerminal, syncInputOutputs, scriptBuildHash: CIRCUIT_SCRIPT_COMMIT_HASH};
 })();
 
 function initPluginCircuit(dtoString, active) {
@@ -1268,10 +1538,6 @@ function initPluginCircuit(dtoString, active) {
     LeTToCircuit.prepareComponents(initial, {editLabels, editValues});
     if (active) answer.set(JSON.stringify(initial));
     const section = LeTToCircuit.root(container);
-    const editor = LeTToCircuit.node("div");
-    const build = LeTToCircuit.node("details", {className: "circuit-build-details"});
-    build.append(LeTToCircuit.node("summary", {textContent: "Build-Info"}), LeTToCircuit.createBuildInfo(service));
-    section.append(editor, build);
-    return LeTToCircuit.openEditor(editor, service, initial, allowed, Boolean(active),
+    return LeTToCircuit.openEditor(section, service, initial, allowed, Boolean(active),
         diagram => answer.set(JSON.stringify(diagram)), {inputOutputReference: starter, editLabels, editValues});
 }

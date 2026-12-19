@@ -34,6 +34,7 @@ function configPluginCircuit(dtoString) {
     for (const tip of [
         "Zeichnen Sie die richtige Schaltung unter „Musterlösung“. Bauteiltypen aus der Musterlösung oder Startschaltung sind automatisch erlaubt. Unter „Configuration“ können Sie weitere Typen für Lernende freigeben.",
         "Platzieren Sie Input/Output in der Musterlösung. Die Anschlüsse werden automatisch in die Startschaltung übernommen und können nur in der Musterlösung entfernt werden.",
+        "Ein Port ist ein externer Anschluss mit optionaler Beschriftung. Lassen Sie „Port vorgeben“ in der Musterlösung aktiviert, um ihn in die Startschaltung zu übernehmen. Ohne Häkchen können Lernende ihn selbst platzieren.",
         "Ziehen Sie ein Symbol aus der Bibliothek rechts ins Raster oder klicken Sie zuerst auf das Symbol und dann ins Raster. Esc oder Loslassen außerhalb der Zeichenfläche bricht das Ziehen ab.",
         "Nach dem Klick auf den ersten Anschluss folgt eine gestrichelte Vorschau dem Mauszeiger. Klicken Sie auf den Zielanschluss, ins Raster für einen Knickpunkt oder auf eine Leitung für einen Abzweig.",
         "Der Editor sucht einen rechtwinkligen Weg um die Bauteile. Halten Sie beim Klick auf das Ziel Strg (auf dem Mac ⌘) gedrückt, um auch diagonale Segmente zuzulassen.",
@@ -63,10 +64,10 @@ function configPluginCircuit(dtoString) {
     palette.append(choices);
     const checkboxes = new Map();
     let starterEditor;
-    for (const [kind, {label, path}] of Object.entries(kinds)) {
+    for (const [kind, symbol] of Object.entries(kinds)) {
         const option = node("input", {type: "checkbox", checked: allowed.has(kind)});
         const wrapper = node("label");
-        wrapper.append(option, symbolPreview(path), label);
+        wrapper.append(option, symbolPreview(symbol), symbol.label);
         choices.append(wrapper);
         checkboxes.set(kind, option);
         option.addEventListener("change", () => {
@@ -126,7 +127,7 @@ function configPluginCircuit(dtoString) {
         const options = isSolution ? {
             editInputOutputs: true,
             canFitInputOutputs: count => count + diagrams.starter.topology.components
-                .filter(part => part.kind !== inputOutputKind).length <= componentLimit,
+                .filter(part => !LeTToCircuit.isFixedTerminal(part)).length <= componentLimit,
         } : {inputOutputReference: diagrams.solution};
         openEditor(element, service, structuredClone(diagram), editorKinds, true, current => {
             diagrams[key] = current;

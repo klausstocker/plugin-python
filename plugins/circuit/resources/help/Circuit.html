@@ -12,7 +12,10 @@
 <p>
    Nach dem Klick auf den ersten Anschluss folgt eine gestrichelte Vorschau dem Mauszeiger.
    Klicken Sie auf den Zielanschluss, um die Leitung zu setzen. Klicks auf die Zeichenfläche
-   setzen Knickpunkte. Der Editor sucht einen rechtwinkligen Weg um die Bauteile.
+   setzen Knickpunkte. Der Editor sucht einen rechtwinkligen Weg um Bauteile und
+   Beschriftungen. Gegenüberliegende Anschlüsse verbindet er möglichst direkt.
+   Liegt ein Bauteil über einem gesetzten Knickpunkt, umgeht die Leitung das Hindernis.
+   Verschieben Sie das Bauteil wieder, wird der Knickpunkt erneut berücksichtigt.
    Halten Sie beim Klick auf das Ziel Strg (auf dem Mac ⌘) gedrückt, um auch
    diagonale Segmente zuzulassen. Beim Drehen und Spiegeln ändern sich auch die
    Richtungen, in denen die Leitungen die Anschlüsse verlassen.</p>
@@ -70,9 +73,19 @@
    verdrahtbaren Kontakt und erscheint automatisch in der Startschaltung. Dort und
    in Schülerantworten sind die Anschlüsse vorgegeben. Entfernen Sie einen Anschluss
    in der Musterlösung, wird er samt seinen Leitungen aus der Startschaltung entfernt.</p>
+<p>Der <strong>Port</strong> ist ein offener Kreis mit einer Leitung. Verbinden Sie das
+   freie Leitungsende mit der Schaltung. Die Bezeichnung ist optional, etwa IN, OUT
+   oder −Ub. Mit „Port vorgeben“ übernehmen Sie den Port aus der Musterlösung in
+   die Startschaltung. Lernende können ihn verschieben, drehen und spiegeln.
+   Sein Name bleibt auch bei Gewicht 0 sichtbar und kann nur in der Musterlösung
+   geändert werden. Deaktivieren Sie „Port vorgeben“, wenn Lernende den Anschluss
+   selbst setzen sollen. Freie Ports bleiben bei Gewicht 0 unbeschriftet.</p>
 <p>Die ideale Spannungsquelle ist ein Kreis mit einer durchgehenden Linie entlang des
    Strompfads (R<sub>i</sub> = 0). Die ideale Stromquelle hat eine Querlinie im Kreis
-   (R<sub>i</sub> = ∞). Beim Überfahren eines Anschlusses erscheint seine Bezeichnung.</p>
+   (R<sub>i</sub> = ∞). Das rote Plus kennzeichnet den Pluspol, der rote Pfeil zeigt
+   aus der Stromquelle heraus. Neue Quellen und Kondensatoren stehen senkrecht.
+   Pluspol und Stromausgang liegen zunächst oben. Beim Drehen und Spiegeln
+   wandern die Markierungen mit. Beim Überfahren eines Anschlusses erscheint seine Bezeichnung.</p>
 <p>Das einschaltbare Stromventil verwendet das Schaltzeichen eines Thyristors.
    Anode (A) und Kathode (K) liegen im Hauptstrompfad. Der Gate-Anschluss (G) zweigt
    seitlich nahe der Kathode ab. Alle drei Anschlüsse haben bei der Bewertung eigene Rollen.

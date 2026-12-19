@@ -7,13 +7,14 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Kind = Literal[
     "resistor", "potentiometer", "capacitor", "inductor", "diode", "zener",
-    "transistor_npn", "transistor_pnp", "opamp", "valve", "voltage", "current", "input_output", "ground",
+    "transistor_npn", "transistor_pnp", "opamp", "valve", "voltage", "current", "input_output", "terminal", "ground",
 ]
 Port = Literal["a", "b", "c", "e", "g", "w", "in_plus", "in_minus", "out", "v_plus", "v_minus"]
 KINDS = get_args(Kind)
 PORTS = dict.fromkeys(KINDS, ("a", "b")) | {
     "ground": ("a",),
     "input_output": ("a",),
+    "terminal": ("a",),
     "potentiometer": ("a", "b", "w"),
     "transistor_npn": ("b", "c", "e"),
     "transistor_pnp": ("b", "c", "e"),
@@ -47,9 +48,16 @@ class Component(Model):
     kind: Kind
     label: str | None = Field(default=None, min_length=1, max_length=32, pattern=r"^\S(?:[^\r\n]*\S)?$")
     value: Magnitude | None = None
+    fixed: bool = False
+
+    @property
+    def is_fixed_terminal(self) -> bool:
+        return self.kind == "input_output" or (self.kind == "terminal" and self.fixed)
 
     @model_validator(mode="after")
     def check_value(self):
+        if self.fixed and self.kind != "terminal":
+            raise ValueError("Only ports can be marked as fixed")
         if self.value is not None and self.kind not in VALUE_KINDS:
             raise ValueError("This component has no numeric value")
         return self
@@ -87,8 +95,8 @@ class Circuit(Model):
     topology: Topology = Field(default_factory=Topology)
     layout: Layout = Field(default_factory=Layout)
 
-    def input_output_ids(self) -> set[str]:
-        return {part.id for part in self.topology.components if part.kind == "input_output"}
+    def fixed_terminals(self) -> set[tuple[str, Kind]]:
+        return {(part.id, part.kind) for part in self.topology.components if part.is_fixed_terminal}
 
     @model_validator(mode="after")
     def validate_references(self):
@@ -164,12 +172,12 @@ class TeacherConfig(Model):
     def validate_solution(self):
         if not any(component.kind != "ground" for component in self.solution.topology.components):
             raise ValueError("The reference circuit is empty")
-        if self.solution.input_output_ids() != self.public.starter.input_output_ids():
-            raise ValueError("Input/Output terminals must match the starter circuit")
+        if self.solution.fixed_terminals() != self.public.starter.fixed_terminals():
+            raise ValueError("Fixed terminals must match the starter circuit")
         for component in self.solution.topology.components:
             if component.kind not in self.public.allowed:
                 raise ValueError("Reference uses a component outside the palette")
-            if self.rules.weights.labels and component.label is None:
+            if self.rules.weights.labels and component.kind != "terminal" and component.label is None:
                 raise ValueError("Reference component is missing a label")
             if self.rules.weights.values and component.kind in VALUE_KINDS and component.value is None:
                 raise ValueError("Reference component is missing a value")

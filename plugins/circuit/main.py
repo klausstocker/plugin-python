@@ -22,4 +22,4 @@ app = create_app(
 
 @app.get(f"{PluginCircuit.SERVICEPATH}/buildhash")
 def get_build_hash() -> dict[str, str]:
-    return {"commitHash": os.getenv("PLUGIN_BUILD_HASH", "").strip()}
+    return {"commitHash": os.getenv("PLUGIN_BUILD_HASH", "").strip(), "version": PluginCircuit.VERSION}
