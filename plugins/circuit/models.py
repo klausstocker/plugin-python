@@ -22,7 +22,9 @@ PORTS = dict.fromkeys(KINDS, ("a", "b")) | {
     "valve": ("a", "b", "g"),
 }
 POLARIZED = {"diode", "zener", "voltage", "current", "transistor_npn", "transistor_pnp", "opamp", "valve"}
-VALUE_KINDS = {"resistor", "potentiometer", "capacitor", "inductor", "zener", "voltage", "current"}
+VALUE_UNITS = {"resistor": "Ω", "potentiometer": "Ω", "capacitor": "F", "inductor": "H",
+               "zener": "V", "voltage": "V", "current": "A"}
+VALUE_KINDS = VALUE_UNITS.keys()
 
 Id = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,48}$")]
 Coordinate = Annotated[int, Field(ge=0, le=5000)]
@@ -129,6 +131,8 @@ class Circuit(Model):
 
 class PublicConfig(Model):
     version: Literal[1] = 1
+    value_error: Literal["missing_unit", "wrong_unit", "missing_variable", "invalid_value"] | None = Field(
+        default=None, exclude_if=lambda value: value is None)
     edit_labels: bool = False
     edit_values: bool = True
     allowed: list[Kind] = Field(default_factory=lambda: list(KINDS), max_length=len(KINDS))

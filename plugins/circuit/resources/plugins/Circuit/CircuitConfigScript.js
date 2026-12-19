@@ -9,6 +9,7 @@ function configPluginCircuit(dtoString) {
     const {button, empty, kinds, node, numberInput, openEditor, read, readPublicConfig, root,
         serviceBase, statusLine, symbolPreview, componentLimit, inputOutputKind, syncInputOutputs} = LeTToCircuit;
     const parse = client.parseJsonValue;
+    const variableUnits = parse(dto.params?.circuitUnits) || {};
     const fromField = parse(field.value);
     const original = fromField?.version ? fromField : parse(dto.config || dto.params?.config) || {};
     const {starter, allowed: allowedKinds} = readPublicConfig(original.public);
@@ -41,7 +42,7 @@ function configPluginCircuit(dtoString) {
         "Wählen Sie eine Leitung aus und ziehen Sie daran, um einen Knickpunkt zu setzen. Verschieben Sie markierte Knickpunkte durch Ziehen oder löschen Sie sie per Doppelklick. Kleine Bögen kennzeichnen Kreuzungen ohne elektrische Verbindung.",
         "Ziehen Sie einen Verbindungsknoten, um ihn zu verschieben. Ein Klick wählt ihn aus. Ein weiterer Klick darauf beginnt eine neue Leitung.",
         "Wählen Sie ein Symbol aus. Strg+R dreht es um 90°, Strg+E spiegelt es. Auf dem Mac verwenden Sie ⌘.",
-        "Bearbeiten Sie die Bezeichnung und gegebenenfalls den Wert mit Einheit oben in der Werkzeugleiste. Bei Gewicht 0 sehen Lernende nur automatisch nummerierte Bezeichnungen bzw. keine Werte.",
+        "Geben Sie Werte mit Einheit ein, etwa 10 kΩ oder 100 nF. Für Datensatzwerte verwenden Sie {R1}, für Maxima-Ergebnisse {=Rf}. Die Variable muss in LeTTo eine passende Einheit haben.",
         "Die Gewichte bestimmen den Anteil an den Gesamtpunkten. Für Bauteilwerte gilt der größere Wert aus absoluter Toleranz (SI) und relativer Toleranz (% des Musterwerts).",
     ]) {
         tips.append(node("li", {textContent: tip}));
@@ -115,8 +116,47 @@ function configPluginCircuit(dtoString) {
         control.className = "tab-btn";
         tabs.append(control);
     }
-    main.append(tabs, panel, status);
+    main.append(tabs, panel, status, datasetPreview());
     section.append(main, help);
+
+    function datasetPreview() {
+        const variables = client.namedDatasetVariables(parse(dto.params?.datasetVariables), true);
+        const preview = node("details", {className: "circuit-dataset", open: variables.length > 0});
+        const nr = Number(dto.params?.dsNr);
+        const title = variables.length ? "Datensatzvariablen · Datensatz " + (nr > 0 ? nr : 1)
+            : "Keine Datensatzvariablen verfügbar";
+        preview.append(node("summary", {textContent: title}));
+        if (!variables.length) {
+            preview.append(node("p", {textContent: "Legen Sie die Datensatzvariablen in LeTTo an."}));
+            return preview;
+        }
+        const list = node("div", {className: "dataset-variable-list"});
+        const table = node("table", {className: "dataset-variable-table"});
+        table.setAttribute("aria-label", title);
+        const heading = table.createTHead().insertRow();
+        for (const label of ["Variable", "Wert", "Einheit"]) {
+            heading.append(node("th", {scope: "col", textContent: label}));
+        }
+        const body = table.createTBody();
+        for (const item of variables) {
+            const ref = "{" + item.name + "}";
+            const row = body.insertRow();
+            row.append(node("th", {scope: "row", textContent: ref}));
+            const formatted = Number.isFinite(item.value) && variableUnits[ref] === item.unit
+                ? LeTToCircuit.displayValue(item.value, item.unit) : null;
+            row.insertCell().textContent = formatted?.number ?? item.value ?? "–";
+            const unit = row.insertCell();
+            unit.textContent = formatted?.unit || item.unit || "–";
+            if (variableUnits[ref] === "missing_unit") {
+                unit.textContent = "fehlt";
+                unit.title = "Als Bauteilwert nur mit Einheit verwendbar.";
+                unit.className = "circuit-missing-unit";
+            }
+        }
+        list.append(table);
+        preview.append(list);
+        return preview;
+    }
 
     const panels = {};
     for (const [key, diagram] of Object.entries(diagrams)) {
@@ -132,7 +172,7 @@ function configPluginCircuit(dtoString) {
         openEditor(element, service, structuredClone(diagram), editorKinds, true, current => {
             diagrams[key] = current;
             save();
-        }, options).then(controller => {
+        }, {...options, variableUnits}).then(controller => {
             if (isSolution) return;
             starterEditor = controller;
             syncStarter();
@@ -217,7 +257,13 @@ function configPluginCircuit(dtoString) {
         field.value = JSON.stringify(config);
         field.dispatchEvent(new Event("input", {bubbles: true}));
         const parts = [...diagrams.starter.topology.components, ...diagrams.solution.topology.components];
-        if (parts.some(part => !allowed.has(part.kind))) {
+        const issues = Object.entries(diagrams).flatMap(([key, diagram]) =>
+            diagram.topology.components.map(part => LeTToCircuit.variableIssue(part, variableUnits))
+                .filter(Boolean).map(issue => (key === "starter" ? "Startschaltung – " : "Musterlösung – ") + issue));
+        status.style.color = issues.length ? "var(--circuit-danger)" : "";
+        if (issues.length) {
+            status.textContent = issues.join(" ");
+        } else if (parts.some(part => !allowed.has(part.kind))) {
             status.textContent = "Mindestens ein Bauteil liegt außerhalb der erlaubten Palette.";
         } else if (!diagrams.solution.topology.components.length) {
             status.textContent = "Legen Sie eine Musterlösung an.";

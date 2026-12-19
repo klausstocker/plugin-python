@@ -127,7 +127,7 @@ def mount_internal_open(router_prefix: str, registry, configurations, log_datase
             width=500,
             height=500,
             params={"serviceBase": pi.SERVICEPATH},
-            jsonData=encode_question_config(pi.client_config(req.config), pi.CONFIG_MODEL)
+            jsonData=encode_question_config(pi.client_config(req.config, req.q), pi.CONFIG_MODEL)
         )
         log_dataset_transfer("/open loadplugindto response", question=req.q, plugin_dto=plugin_dto)
         return plugin_dto
@@ -252,7 +252,7 @@ def mount_internal_open(router_prefix: str, registry, configurations, log_datase
             return PluginDto()
 
         tag_name = f"{(effective_question.id if effective_question else 0)}_{effective_name}_{req.nr or 0}"
-        client_config = pi.client_config(effective_config)
+        client_config = pi.client_config(effective_config, effective_question)
         plugin_dto = PluginDto(
             tagName=tag_name,
             imageUrl="",
@@ -389,7 +389,7 @@ def create_app(
         if not pi:
             return PluginDto()
         tag_name = f"{(req.q.id if req.q else 0)}_{req.name}_{req.nr}"
-        client_config = pi.client_config(req.config)
+        client_config = pi.client_config(req.config, req.q)
         return PluginDto(
             tagName=tag_name,
             imageUrl="",

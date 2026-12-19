@@ -9,8 +9,9 @@ from networkx.algorithms.isomorphism import GraphMatcher
 from networkx.utils import UnionFind
 from pydantic import ValidationError
 
-from core.dto import PluginScoreInfoDto
+from core.dto import PluginScoreInfoDto, VarHashDto
 from plugins.circuit.models import POLARIZED, PORTS, VALUE_KINDS, Circuit, Rules, TeacherConfig
+from plugins.circuit.variables import ValueReferenceError, resolve_values
 
 
 MAX_DOCUMENT_LENGTH = 200_000
@@ -125,17 +126,31 @@ def inventory(graph: nx.Graph):
     return Counter(node["role"] for key, node in graph.nodes(data=True) if key[0] == "device")
 
 
-def evaluate(answer: str, config: str, grade: float) -> PluginScoreInfoDto:
+def evaluate(answer: str, config: str, grade: float, variables: VarHashDto | None = None) -> PluginScoreInfoDto:
     grade = grade if math.isfinite(grade) and grade >= 0 else 0
     score = PluginScoreInfoDto(punkteSoll=grade)
     try:
         if len(config) > MAX_DOCUMENT_LENGTH:
             raise ValueError("Configuration document too large")
-        settings = TeacherConfig.model_validate_json(config)
+        raw = json.loads(config)
+        if not isinstance(raw, dict):
+            raise ValueError("Invalid configuration")
+        # LeTTo sends one combined hash for the current attempt at scoring time.
+        resolve_values(raw, variables, variables)
+        settings = TeacherConfig.model_validate(raw)
         expected, expected_short = electrical_graph(settings.solution)
         if expected_short:
             raise ValueError("Reference is shorted")
-    except (ValidationError, ValueError):
+    except ValueReferenceError as error:
+        score.status = "ANGABEFEHLER_EH"
+        score.feedback = {
+            "missing_unit": "Bei einem Bauteilwert fehlt die Einheit. Bitte die Definition in LeTTo prüfen.",
+            "wrong_unit": "Die Einheit einer LeTTo-Variable passt nicht zum Bauteil.",
+            "missing_variable": "Eine LeTTo-Variable für einen Bauteilwert fehlt.",
+            "invalid_value": "Ein Bauteilwert aus LeTTo ist ungültig.",
+        }[str(error)]
+        return score
+    except (ValidationError, ValueError, RecursionError):
         score.status = "ANGABEFEHLER_EH"
         score.feedback = "Die Bewertungskonfiguration der Frage ist ungültig."
         return score

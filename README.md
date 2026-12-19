@@ -379,6 +379,14 @@ The student page also supports `?readonly=true`. These pages use local resources
   A zero weight hides the corresponding data from students. The editor generates
   generic designators such as R1 and R2 when labels are disabled.
   The answer is a circuit document. SI prefixes affect display and input only.
+- Both editors require units for fixed values such as `4.7 kΩ` or `100 nF`.
+  The editor stores these as SI numbers. Teachers can also enter `{R1}` for a
+  dataset variable or `{=Rf}` for a Maxima result in the starter and solution.
+  Circuit resolves these references from `q.vars` and `q.mvars` on load and
+  from the current `varsQuestion` on scoring. Missing or incompatible units
+  produce an `ANGABEFEHLER_EH` question error. A target unit alone is insufficient.
+  Student submissions contain numeric values only. Neither the variable map nor
+  the reference circuit is sent to the student editor.
 - The internal LeTTo score request supplies `antwort` (or
   `answerDto.answerText`), the complete teacher configuration in `config` and
   the question's maximum in `grade`. Every score is computed from its request.

@@ -107,6 +107,43 @@ var LeTToCircuit = (() => {
         return {number: value == null ? "" : scaleValue(value, -power), power, unit: prefixes.get(power) + unit};
     }
 
+    function valueText(value, symbol) {
+        if (value == null) return "";
+        if (typeof value === "string") return value;
+        const display = displayValue(value, symbol);
+        return display.number + " " + display.unit;
+    }
+
+    function parseComponentValue(input, expected, allowReference = false) {
+        const text = input.trim();
+        if (!text) return {value: null};
+        if (allowReference && /^\{=?[A-Za-z_][A-Za-z0-9_]*\}$/.test(text)) return {value: text};
+        const match = /^\+?(\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE]([+-]?\d+))?\s*(.*)$/.exec(text);
+        if (!match) return {error: "Bitte einen gültigen Wert mit Einheit eingeben."};
+        if (!match[3]) return {error: "Einheit fehlt. Erwartet wird " + expected + " mit optionalem SI-Präfix."};
+        const unit = match[3].replace(/(?:[Oo]hm|Ω)$/, "Ω").replace(/^[uμ]/, "µ");
+        const prefix = [...prefixes].find(([, p]) => p + expected === unit);
+        if (!prefix) return {error: "Falsche Einheit. Erwartet wird " + expected + " mit optionalem SI-Präfix."};
+        const power = Number(match[2] || 0) + prefix[0];
+        const value = Number(match[1].replace(",", ".") + "e" + power);
+        if (!Number.isFinite(value) || value > 1e15 || (value === 0 && /[1-9]/.test(match[1]))) {
+            return {error: "Der Bauteilwert liegt außerhalb des gültigen Bereichs."};
+        }
+        return {value};
+    }
+
+    function variableIssue(part, units) {
+        if (typeof part.value !== "string") return "";
+        const expected = kinds[part.kind]?.unit;
+        const actual = units[part.value];
+        if (actual === expected) return "";
+        const name = (part.label || part.id) + " (" + part.value + ") ";
+        if (!actual) return name + "ist im aktuellen Datensatz nicht verfügbar.";
+        if (actual === "missing_unit") return name + "hat keine Einheit. Bitte in LeTTo " + expected + " angeben.";
+        if (actual === "invalid_value") return name + "liefert keinen gültigen Bauteilwert.";
+        return name + "hat die falsche Einheit. Erwartet wird " + expected + ".";
+    }
+
     const directions = ["top", "right", "bottom", "left"];
     function componentPorts(kind, {mirrored, rotation = 0}) {
         return (kinds[kind].ports ?? twoPorts).map(([id, x, y]) => {
@@ -545,7 +582,25 @@ var LeTToCircuit = (() => {
                 grid-template-columns: minmax(0, 1fr) auto; row-gap: 0;
             }
             .letto-circuit .circuit-config-main:has(+ .circuit-config-help:not([open])) { display: contents; }
-            .letto-circuit .circuit-config-main > :is(.circuit-editors, .circuit-status) { grid-column: 1 / -1; }
+            .letto-circuit .circuit-config-main > :is(.circuit-editors, .circuit-status, .circuit-dataset) { grid-column: 1 / -1; }
+            .letto-circuit .circuit-dataset {
+                margin-top: 8px; border: 1px solid var(--circuit-border); border-radius: 6px; overflow: hidden;
+            }
+            .letto-circuit .circuit-dataset summary {
+                cursor: pointer; font-weight: 600; padding: 8px 12px; background: var(--circuit-toolbar);
+            }
+            .letto-circuit .circuit-dataset p { margin: 8px 12px; }
+            .letto-circuit .dataset-variable-list { max-height: 12rem; overflow: auto; }
+            .letto-circuit .dataset-variable-table { width: 100%; border-spacing: 0; text-align: left; }
+            .letto-circuit .dataset-variable-table :is(th, td) {
+                padding: 5px 12px; border-top: 1px solid var(--circuit-border); overflow-wrap: anywhere;
+            }
+            .letto-circuit .dataset-variable-table thead th {
+                position: sticky; top: 0; background: var(--circuit-toolbar); text-align: left;
+            }
+            .letto-circuit .dataset-variable-table tbody th { font: 1em monospace; text-align: left; }
+            .letto-circuit .dataset-variable-table tr > :nth-child(2) { text-align: right; font-variant-numeric: tabular-nums; }
+            .letto-circuit .circuit-missing-unit { color: var(--circuit-danger); }
             .letto-circuit .circuit-config-help:not([open]) {
                 grid-area: 1 / 2; align-self: center; padding: 0;
             }
@@ -578,7 +633,7 @@ var LeTToCircuit = (() => {
 
     function mount(section, joint, initial, allowed, editable, onChange, {
         editInputOutputs = false, inputOutputReference = null, canFitInputOutputs = () => true,
-        editLabels = true, editValues = true, resetDiagram = null,
+        editLabels = true, editValues = true, resetDiagram = null, variableUnits = null,
     } = {}) {
         const graph = new joint.dia.Graph();
         // JointJS's default obstacle map uses unrotated model boxes. Share the actual bounds
@@ -723,22 +778,29 @@ var LeTToCircuit = (() => {
             }
             change(() => { part.fixed = fixed.checked; });
         });
-        const value = numberInput();
+        const value = node("input", {type: "text", spellcheck: false, maxLength: 80,
+            title: variableUnits ? "Wert mit Einheit, {R1} oder {=Rf}" : "Zahl mit Einheit und optionalem SI-Präfix"});
         const valueLabel = node("label");
         valueLabel.append("Wert", value);
-        const unit = node("select");
-        unit.setAttribute("aria-label", "Einheit");
-        let valuePart;
-        function updateValue() {
+        if (variableUnits) {
+            const list = node("datalist", {id: id()});
+            for (const ref of Object.keys(variableUnits)) list.append(node("option", {value: ref}));
+            value.setAttribute("list", list.id);
+            valueLabel.append(list);
+        }
+        value.addEventListener("input", () => value.setCustomValidity(""));
+        value.addEventListener("change", () => {
             const part = selection();
             if (!editValues || !kinds[part?.kind]?.unit) return;
-            const power = Number(unit.value);
-            value.max = scaleValue(1e15, -power);
-            if (!value.reportValidity()) return;
-            change(() => { part.value = value.value === "" ? null : scaleValue(value.valueAsNumber, power); });
-        }
-        value.addEventListener("change", updateValue);
-        unit.addEventListener("change", updateValue);
+            const parsed = parseComponentValue(value.value, kinds[part.kind].unit, Boolean(variableUnits));
+            if (parsed.error) {
+                value.setCustomValidity(parsed.error);
+                value.reportValidity();
+                status.textContent = parsed.error + " Der Wert wurde nicht übernommen.";
+                return;
+            }
+            change(() => { part.value = parsed.value; });
+        });
 
         if (editable) {
             const logo = node("img", {src: localAsset("circuit-logo.png"), alt: "Circuit", width: 32, height: 32});
@@ -758,7 +820,7 @@ var LeTToCircuit = (() => {
             }
             if (editLabels) tools.append(designationLabel);
             if (editInputOutputs) tools.append(fixedLabel);
-            if (editValues) tools.append(valueLabel, unit);
+            if (editValues) tools.append(valueLabel);
         }
 
         function chooseTool(type) {
@@ -845,18 +907,12 @@ var LeTToCircuit = (() => {
             fixed.checked = Boolean(part?.fixed);
             designation.value = part?.label ?? "";
             const symbol = editValues && part && kinds[part.kind]?.unit;
-            valueLabel.hidden = unit.hidden = !symbol;
+            valueLabel.hidden = !symbol;
+            value.setCustomValidity("");
             if (symbol) {
-                if (part !== valuePart) {
-                    unit.replaceChildren(...Array.from(prefixes, ([power, prefix]) =>
-                        node("option", {value: power, textContent: prefix + symbol})));
-                    unit.value = displayValue(part.value, symbol).power;
-                }
-                const power = Number(unit.value);
-                value.max = scaleValue(1e15, -power);
-                value.value = part.value == null ? "" : scaleValue(part.value, -power);
+                value.placeholder = "z. B. " + valueText(kinds[part.kind].value, symbol);
+                value.value = valueText(part.value, symbol);
             }
-            valuePart = part;
             status.textContent = message || (pending ? "Zielanschluss, Leitung oder Knickpunkt wählen. Mit Strg-Klick schräg abschließen."
                 : paletteDrag?.active ? "Zum Platzieren im Raster loslassen. Esc bricht ab."
                 : placement ? "Position im Raster wählen."
@@ -961,8 +1017,7 @@ var LeTToCircuit = (() => {
             const ports = componentPorts(part.kind, pos);
             let label = part.label || "";
             if (editValues && data.unit && part.value != null) {
-                const display = displayValue(part.value, data.unit);
-                label += ", " + display.number + " " + display.unit;
+                label += ", " + valueText(part.value, data.unit);
             }
             const transform = pos.mirrored ? `translate(${symbolWidth} 0) scale(-1 1)` : null;
             const cursor = editable ? "pointer" : "default";
@@ -1559,7 +1614,8 @@ var LeTToCircuit = (() => {
     }
 
     return {empty, read, readPublicConfig, serviceBase, root, openEditor, kinds, componentPorts,
-        prepareComponents, studentDiagram, displayValue, scaleValue, compactPath, shortRoute, straightenLegs,
+        prepareComponents, studentDiagram, displayValue, scaleValue, parseComponentValue, variableIssue,
+        compactPath, shortRoute, straightenLegs,
         node, numberInput, statusLine, button, symbolPreview, createBuildInfo,
         componentLimit, inputOutputKind, isFixedTerminal, syncInputOutputs, scriptBuildHash: CIRCUIT_SCRIPT_COMMIT_HASH};
 })();
@@ -1570,7 +1626,19 @@ function initPluginCircuit(dtoString, active) {
     if (!container) return;
     const client = LeTToPluginClient;
     const service = LeTToCircuit.serviceBase(dto);
-    const {starter, allowed, editLabels, editValues} = LeTToCircuit.readPublicConfig(client.decodeJsonData(dto));
+    const config = client.decodeJsonData(dto);
+    if (config?.value_error) {
+        const error = LeTToCircuit.statusLine();
+        error.setAttribute("role", "alert");
+        error.textContent = ({
+            missing_unit: "Bei einem Bauteilwert fehlt die Einheit.",
+            wrong_unit: "Die Einheit eines Bauteilwerts ist falsch.",
+            missing_variable: "Eine Variable für einen Bauteilwert fehlt.",
+        }[config.value_error] || "Ein Bauteilwert ist ungültig.") + " Bitte die Lehrkraft informieren.";
+        LeTToCircuit.root(container).replaceChildren(error);
+        return;
+    }
+    const {starter, allowed, editLabels, editValues} = LeTToCircuit.readPublicConfig(config);
     const answer = client.bindAnswer("Circuit", container, dto.tagName, JSON.stringify(starter), Boolean(active));
     const options = {editLabels, editValues};
     const initial = LeTToCircuit.studentDiagram(starter, answer.initial, options);

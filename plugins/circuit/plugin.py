@@ -6,9 +6,11 @@ import re
 from pydantic import ValidationError
 
 from core.base_plugin import BasePlugin
+from core.dto import PluginQuestionDto
 from core.preview import editor_preview
 from plugins.circuit.evaluation import MAX_DOCUMENT_LENGTH, evaluate, load_circuit
 from plugins.circuit.models import Circuit, PublicConfig, Weights
+from plugins.circuit.variables import ValueReferenceError, resolve_values
 
 
 def public_config(raw: dict, answer: Circuit | None = None) -> PublicConfig:
@@ -83,12 +85,15 @@ class PluginCircuit(BasePlugin):
         super().__init__(name, "")
         self.config = params or ""
 
-    def client_config(self, config: str | None) -> str:
+    def client_config(self, config: str | None, question: PluginQuestionDto | None = None) -> str:
         if config and len(config) <= MAX_DOCUMENT_LENGTH:
             try:
                 raw = json.loads(config)
                 if isinstance(raw, dict):
+                    resolve_values(raw, question.vars if question else None, question.mvars if question else None)
                     return public_config(raw).model_dump_json()
+            except ValueReferenceError as error:
+                return PublicConfig(value_error=str(error)).model_dump_json()
             except (ValueError, RecursionError):
                 pass
         return PublicConfig().model_dump_json()
@@ -97,15 +102,16 @@ class PluginCircuit(BasePlugin):
         return public_config(settings).model_dump()
 
     def get_html(self, params, q, plugin_dto=None) -> str:
-        return editor_preview(self.RESOURCE_NAME, self.SERVICEPATH, self.client_config(self.config), plugin_dto,
+        return editor_preview(self.RESOURCE_NAME, self.SERVICEPATH, self.client_config(self.config, q), plugin_dto,
                               init_js=self.INIT_JS, public_config=self.preview_config)
 
     def render_result(self, req) -> str:
+        question = PluginQuestionDto(vars=req.varsQuestion, mvars=req.varsQuestion)
         try:
             circuit = load_circuit(req.antwort or (req.answerDto.answerText if req.answerDto else "") or "")
         except (ValueError, RecursionError):
-            return self.get_html("", None, req.pluginDto)
-        display = public_config(json.loads(self.client_config(self.config)), circuit).model_dump()
+            return self.get_html("", question, req.pluginDto)
+        display = public_config(json.loads(self.client_config(self.config, question)), circuit).model_dump()
         return editor_preview(self.RESOURCE_NAME, self.SERVICEPATH, json.dumps(display),
                               init_js=self.INIT_JS, public_config=lambda value: value)
 
@@ -114,4 +120,4 @@ class PluginCircuit(BasePlugin):
 
     def score(self, antwort, toleranz, answerDto, grade, config="", pluginDto=None, varsQuestion=None):
         answer = antwort or (answerDto.answerText if answerDto else "") or ""
-        return evaluate(answer, config, grade)
+        return evaluate(answer, config, grade, varsQuestion)

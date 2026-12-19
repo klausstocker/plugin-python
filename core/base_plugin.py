@@ -34,7 +34,7 @@ class BasePlugin(ABC):
     CONFIG_JS: str
     PLUGIN_TYPE: str
 
-    def client_config(self, config: str | None) -> str | None:
+    def client_config(self, config: str | None, question: PluginQuestionDto | None = None) -> str | None:
         """Return the configuration sent in load and reload responses."""
         return config
 

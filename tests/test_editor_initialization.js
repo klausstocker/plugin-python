@@ -139,6 +139,37 @@ test('Circuit: reset restores an independent copy of the public starter after lo
     assert.equal(studentDiagram(empty(), null, options).topology.components.length, 0);
 });
 
+test('Circuit: fixed inputs require the correct unit, including at zero', () => {
+    const {parseComponentValue: parse} = loadCircuit();
+    for (const raw of ['10', '0', '1,5', '100e-9']) {
+        assert.match(parse(raw, 'F').error, /Einheit fehlt/);
+        assert.match(parse(raw, 'F', true).error, /Einheit fehlt/);
+    }
+    assert.equal(parse(' ', 'F').value, null);
+    assert.equal(parse('4,7 kOhm', 'Ω').value, 4700);
+    assert.equal(parse('100nF', 'F').value, 1e-7);
+    assert.equal(parse('1e-3 H', 'H').value, 0.001);
+    assert.equal(parse('1.5 uA', 'A').value, 1.5e-6);
+    assert.equal(parse('0 V', 'V').value, 0);
+    for (const text of ['3 A', '-1 V', '1e500 V', 'NaN V', '4 V/V', '1e-600 V']) {
+        assert.ok(parse(text, 'V').error);
+    }
+});
+
+test('Circuit: only teachers can enter references and see which variable has no unit', () => {
+    const {parseComponentValue: parse, variableIssue} = loadCircuit();
+    for (const value of ['{R1}', '{=Rf}']) {
+        assert.ok(parse(value, 'Ω').error);
+        assert.equal(parse(value, 'Ω', true).value, value);
+        const part = {kind: 'resistor', label: 'R2', value};
+        assert.equal(variableIssue(part, {[value]: 'Ω'}), '');
+        assert.match(variableIssue(part, {[value]: 'missing_unit'}), /R2 .*keine Einheit.*Ω/);
+        assert.match(variableIssue(part, {[value]: 'V'}), /falsche Einheit/);
+        assert.match(variableIssue(part, {}), /nicht verfügbar/);
+    }
+    assert.ok(parse('{=a+b}', 'Ω', true).error);
+});
+
 test('Circuit: generated designators reserve existing labels and share prefixes across transistor types', () => {
     const {empty, prepareComponents, readPublicConfig} = loadCircuit();
     const diagram = empty();
