@@ -25,7 +25,7 @@ class HealthcheckFilter(logging.Filter):
         msg = record.getMessage()
         return not any(path in msg for path in IGNORE_PATHS)
 
-def configure_logging(name: str, filename: str, level_env: str) -> Logger:
+def configure_logging(name: str, filename: str | None, level_env: str) -> Logger:
     log_handlers: List[logging.Handler] = [logging.StreamHandler()]
     log_level_name = os.getenv(level_env, "INFO").upper()
     resolved_log_level = (
@@ -35,19 +35,20 @@ def configure_logging(name: str, filename: str, level_env: str) -> Logger:
     )
     if not isinstance(resolved_log_level, int):
         resolved_log_level = logging.INFO
-    try:
-        os.makedirs("/log", exist_ok=True)
-        log_handlers.append(
-            RotatingFileHandler(
-                filename,
-                maxBytes=2 * 1024 * 1024,
-                backupCount=3,
-                encoding="utf-8",
+    if filename:
+        try:
+            os.makedirs("/log", exist_ok=True)
+            log_handlers.append(
+                RotatingFileHandler(
+                    filename,
+                    maxBytes=2 * 1024 * 1024,
+                    backupCount=3,
+                    encoding="utf-8",
+                )
             )
-        )
-    except Exception as ex:
-        # Falls /log nicht beschreibbar ist, bleiben Logs auf stdout/stderr verfügbar.
-        logging.getLogger(__name__).warning("Could not configure %s file logging: %s", filename, ex)
+        except Exception as ex:
+            # Falls /log nicht beschreibbar ist, bleiben Logs auf stdout/stderr verfügbar.
+            logging.getLogger(__name__).warning("Could not configure %s file logging: %s", filename, ex)
 
     logging.basicConfig(
         level=resolved_log_level,

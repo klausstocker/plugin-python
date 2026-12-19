@@ -457,8 +457,14 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.client.get("/open/pluginlist").json(), ["Circuit"])
         meta = self.client.post("/open/generalinfo", json="Circuit").json()
         self.assertEqual(meta["initPluginJS"], "initPluginCircuit")
-        self.assertTrue(all("@ERROR:" not in lib["js_code"] for lib in meta["javascriptLibrariesLocal"]))
-        self.assertEqual(self.client.get("/plugincircuit/static/vendor/joint-4.3.5.min.js").status_code, 200)
+        scripts = {lib["name"]: lib["js_code"] for lib in meta["javascriptLibrariesLocal"]}
+        self.assertEqual(set(scripts), set(PluginCircuit.JSLIBS))
+        for name, code in scripts.items():
+            self.assertTrue(code and "@ERROR:" not in code, name)
+        self.assertNotIn("/images/plugins/Circuit/", scripts["plugins/Circuit/CircuitScript.js"])
+        for asset in ("vendor/joint-4.3.5.min.js", "circuit-logo.png", "CircuitScript.js",
+                      "CircuitConfigScript.js", "shared/plugintools.js", "shared/editor-theme.js"):
+            self.assertEqual(self.client.get(f"/plugincircuit/static/{asset}").status_code, 200, asset)
         image = self.client.post("/open/image", json=self.request).json()
         self.assertTrue(base64.b64decode(image["base64Image"]).startswith(b"\x89PNG"))
         self.assertEqual(self.client.get("/plugincircuit/dev/config").status_code, 404)

@@ -7,6 +7,8 @@ networks:
 services:
   circuitplugin:
     image: "klausstocker/circuit-plugin:${CIRCUIT_IMAGE_TAG:-latest}"
+    user: "10001:10001"
+    read_only: true
     restart: always
     networks:
       nw-letto:
@@ -23,10 +25,6 @@ services:
       options:
         max-size: "2m"
         max-file: "3"
-    volumes:
-      - ${VOLUME_LOG:-/opt/letto/docker/storage/log}/plugincircuit:/log
-      - ${VOLUME_IMAGES:-/opt/letto/docker/storage/images}:/opt/letto/images
-      - ${VOLUME_PLUGINS:-/opt/letto/docker/storage/plugins}:/opt/letto/plugins
     environment:
       TZ: ${TIMEZONE:-Europe/Berlin}
       network_letto_address: CircuitPlugin
@@ -35,8 +33,6 @@ services:
       letto_setup_uri: ${LETTO_SETUP_URI:-http://letto-setup.nw-letto:8096}
       letto_plugin_uri_intern: ${CIRCUIT_URI_INTERN:-http://CircuitPlugin.nw-letto:8080}
       letto_plugin_uri_extern: ${CIRCUIT_URI_EXTERN:-https://${SERVER_NAME:-localhost}}
-      letto_pathImages: /opt/letto/images
-      letto_pathPlugins: /opt/letto/plugins
       PLUGIN_DEV_UI: ${CIRCUIT_DEV_UI:-${PLUGIN_DEV_UI:-false}}
       PLUGIN_REGISTER_ON_READY: ${PLUGIN_REGISTER_ON_READY:-true}
       PLUGIN_CIRCUIT_LOG_LEVEL: ${PLUGIN_CIRCUIT_LOG_LEVEL:-${PLUGIN_PYTHON_LOG_LEVEL:-INFO}}

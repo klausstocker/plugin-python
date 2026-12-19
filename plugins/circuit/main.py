@@ -16,7 +16,7 @@ settings = ServiceSettings.from_env(
 )
 app = create_app(
     settings=settings, plugins=[PluginCircuit],
-    logger=configure_logging("plugin-circuit", "/log/plugincircuit.log", "PLUGIN_CIRCUIT_LOG_LEVEL"),
+    logger=configure_logging("plugin-circuit", None, "PLUGIN_CIRCUIT_LOG_LEVEL"),
 )
 
 

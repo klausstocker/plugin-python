@@ -210,7 +210,7 @@ var LeTToCircuit = (() => {
     function localAsset(filename) {
         return circuitScriptLocation?.pathname.endsWith("/CircuitScript.js")
             && /^https?:$/.test(circuitScriptLocation.protocol)
-            ? new URL(filename, circuitScriptLocation).href : `/images/plugins/Circuit/${filename}`;
+            ? new URL(filename, circuitScriptLocation).href : `/plugincircuit/static/${filename}`;
     }
     const libraries = new Map();
     const installedJoint = () => window.joint?.version === jointVersion ? window.joint : null;
@@ -241,7 +241,6 @@ var LeTToCircuit = (() => {
                 localAsset(jointAsset),
                 `${service}/static/${jointAsset}`,
                 `/plugincircuit/static/${jointAsset}`,
-                `/images/plugins/Circuit/${jointAsset}`,
             ]) {
                 try {
                     urls.add(new URL(candidate, document.baseURI).href);

@@ -407,8 +407,8 @@ Circuit and Programming installation has three containers, including Jobe.
 
 Circuit expects the existing `nw-letto` network. Both Compose projects can use
 the same LeTTo `.env` with `TIMEZONE`, `SERVICE_USER_PASSWORD`, `LETTO_SETUP_URI`,
-`SERVER_NAME`, `PLUGIN_REGISTER_ON_READY`, `VOLUME_LOG`, `VOLUME_IMAGES` and
-`VOLUME_PLUGINS`. Circuit also picks up `PLUGIN_DEV_UI`, `PLUGIN_MEMORY_LIMIT` and
+`SERVER_NAME` and `PLUGIN_REGISTER_ON_READY`. Circuit also picks up
+`PLUGIN_DEV_UI`, `PLUGIN_MEMORY_LIMIT` and
 `PLUGIN_PYTHON_LOG_LEVEL`. Set `CIRCUIT_DEV_UI`, `CIRCUIT_MEMORY_LIMIT` or
 `PLUGIN_CIRCUIT_LOG_LEVEL` to override those values for Circuit.
 
@@ -421,14 +421,12 @@ registers Circuit as an internal service. The browser-facing
 proxy uses an allowlist for assets, help, ping and public DTO/metadata routes.
 Keep the effective `PLUGIN_DEV_UI` value set to `false` on deployed instances.
 
-On startup Circuit exports its plugin files into the same LeTTo volumes as
-Programming, under `$VOLUME_PLUGINS/Circuit` and `$VOLUME_IMAGES/plugins/Circuit`.
-Use the same volume paths for both Compose projects. The public
-`/plugincircuit/static/` URLs serve assets directly from the Circuit container.
-The editor first loads JointJS from the directory of `CircuitScript.js`.
-When LeTTo embeds the editor script inline, it starts with the synchronized
-copy under `/images/plugins/Circuit/vendor/`. The Circuit service paths are
-available as fallbacks.
+Circuit runs as UID/GID `10001:10001` with a read-only filesystem and no
+volumes. LeTTo receives the editor scripts through `generalinfo`. The plugin
+serves JointJS, logos and other assets under `/plugincircuit/static/`.
+Docker collects the logs and rotates up to three 2 MB files per container.
+When upgrading, deploy the matching image and Compose file together. Existing
+exported files and logs on the host are left untouched.
 
 For a local standalone start without LeTTo Setup, create the `nw-letto` Docker
 network if needed, set `PLUGIN_REGISTER_ON_READY=false`, and start the Circuit
@@ -464,7 +462,18 @@ run `docker login` as that account.
 Install `yml/docker-service-plugincircuit.yml` alongside the existing LeTTo
 `.env` in `/opt/letto/docker/compose/letto/` and include
 `proxy/plugincircuit.conf` in the LeTTo Nginx server configuration.
-Run the script from the repository or copy it to the server:
+With the existing LeTTo network `nw-letto`, run directly from that directory:
+
+```bash
+docker compose -f docker-service-plugincircuit.yml up -d
+docker compose -f docker-service-plugincircuit.yml logs -f
+```
+
+In a dedicated directory with the file named `compose.yaml`, use
+`docker compose up -d`. No initialization script or host directories are required.
+For updates, pull the desired image before running `up` again.
+The optional startup script also creates the network if missing and waits for
+the health check:
 
 ```bash
 bash start-circuit.sh
@@ -473,9 +482,7 @@ bash start-circuit.sh /path/to/compose-directory
 ```
 
 The script pulls the image selected by `CIRCUIT_IMAGE_TAG` (`latest` by default)
-before recreating only `circuitplugin`. It waits for the container health check
-and verifies the two Circuit scripts and JointJS against the copies in both
-LeTTo volumes. A failed health or export check returns a nonzero exit code and
+before recreating only `circuitplugin`. A failed health check returns a nonzero exit code and
 prints the Circuit logs. Use the same Compose project name as the existing
 deployment when updating.
 

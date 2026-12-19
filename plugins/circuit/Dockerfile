@@ -37,6 +37,8 @@ for script, constant in (
     path.write_text(text.replace(default, f"const {constant} = {revision};", 1), encoding="utf-8")
 PY
 
+USER 10001:10001
+
 HEALTHCHECK --interval=10s --timeout=5s --start-period=15s \
     CMD ["python", "-c", "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8080/plugincircuit/ping', timeout=3).read() == b'pong'"]
 EXPOSE 8080
