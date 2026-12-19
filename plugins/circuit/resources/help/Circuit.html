@@ -47,13 +47,17 @@
    abgelehnt. Am Symbol steht dann etwa „L1, 100 mH“. Ein Transistor trägt nur eine Bezeichnung
    wie „T1“. Der Editor wählt für die Anzeige automatisch einen passenden SI-Vorsatz.</p>
 <h2>Konfiguration und Bewertung</h2>
-<p>Unter dem Editor zeigt die aufklappbare Tabelle „Datensatzvariablen“ die
-   Variablen mit Wert und Einheit für den von LeTTo gelieferten Vorschaudatensatz.
-   Übernehmen Sie den Namen einschließlich der geschweiften Klammern ins Wertfeld.
-   „fehlt“ weist auf eine fehlende Einheit hin.</p>
+<p>Unter dem Editor zeigt die aufklappbare Tabelle „Datensatzvariablen und Maxima-Ergebnisse“
+   für den aktuellen Vorschaudatensatz die Eingabewerte wie <code>{Rin}</code>
+   und die von LeTTo berechneten Werte wie <code>{=Rfb}</code> mit ihren Einheiten.
+   Ein Strich in der Einheitenspalte ist bei dimensionslosen Größen wie dem
+   Verstärkungsfaktor <code>{gain}</code> korrekt. Berechnen Sie beispielsweise
+   <code>Rfb:Rin*gain</code>, geben Sie in LeTTo für das Ergebnis die Einheit
+   Ω mit <code>//unit(Rfb)=Ohm</code> an.</p>
 <p>Lehrkräfte können in Startschaltung und Musterlösung statt einer Zahl
    eine Datensatzvariable wie <code>{R1}</code> oder ein Maxima-Ergebnis wie
-   <code>{=Rf}</code> eintragen. Definieren Sie die passende Einheit in LeTTo.
+   <code>{=Rfb}</code> eintragen. Nur direkt als Bauteilwert verwendete Variablen
+   und Ergebnisse benötigen eine zum Bauteil passende Einheit in LeTTo.
    Eine Zieleinheit allein genügt nicht. Fehlende oder unpassende Einheiten
    gelten als Angabefehler. Lassen Sie den Wert in der Startschaltung leer,
    wenn Lernende ihn selbst bestimmen sollen.</p>

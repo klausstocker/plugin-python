@@ -600,7 +600,6 @@ var LeTToCircuit = (() => {
             }
             .letto-circuit .dataset-variable-table tbody th { font: 1em monospace; text-align: left; }
             .letto-circuit .dataset-variable-table tr > :nth-child(2) { text-align: right; font-variant-numeric: tabular-nums; }
-            .letto-circuit .circuit-missing-unit { color: var(--circuit-danger); }
             .letto-circuit .circuit-config-help:not([open]) {
                 grid-area: 1 / 2; align-self: center; padding: 0;
             }

@@ -490,6 +490,23 @@ docker compose -f docker-service-plugincircuit.yml up -d
 docker compose -f docker-service-plugincircuit.yml logs -f
 ```
 
+To compare the variables LeTTo sends during configuration, preview and scoring,
+temporarily enable Circuit diagnostics in the deployment directory.
+
+```bash
+PLUGIN_CIRCUIT_LOG_LEVEL=DEBUG docker compose -f docker-service-plugincircuit.yml up -d circuitplugin
+docker compose -f docker-service-plugincircuit.yml logs -f circuitplugin 2>&1 | grep -F 'plugin-circuit.variables'
+```
+
+Compare `mvars` on `/open/loadplugindto` with `varsQuestion` on `/open/score`.
+The logger includes identifiers and recognized Circuit units. It omits values,
+formulas, answers and credentials.
+`missing` means the variable set is absent, `[]` means it is empty, and
+`unitless` is normal for factors such as `gain`. The score request has no
+dataset number. Its question ID is available only with a matching plugin tag.
+After testing, run the same `up -d circuitplugin` command without the inline
+override to restore the configured level (normally `INFO`).
+
 In a dedicated directory with the file named `compose.yaml`, use
 `docker compose up -d`. No initialization script or host directories are required.
 For updates, pull the desired image before running `up` again.

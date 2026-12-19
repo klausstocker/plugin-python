@@ -120,14 +120,16 @@ function configPluginCircuit(dtoString) {
     section.append(main, help);
 
     function datasetPreview() {
-        const variables = client.namedDatasetVariables(parse(dto.params?.datasetVariables), true);
+        const dataset = client.namedDatasetVariables(parse(dto.params?.datasetVariables), true);
+        const maxima = client.namedDatasetVariables(parse(dto.params?.maximaVariables), true);
+        const variables = [...dataset, ...maxima.map(item => ({...item, name: "=" + item.name}))];
         const preview = node("details", {className: "circuit-dataset", open: variables.length > 0});
         const nr = Number(dto.params?.dsNr);
-        const title = variables.length ? "Datensatzvariablen · Datensatz " + (nr > 0 ? nr : 1)
-            : "Keine Datensatzvariablen verfügbar";
+        const title = variables.length ? "Datensatzvariablen und Maxima-Ergebnisse · Datensatz " + (nr > 0 ? nr : 1)
+            : "Keine Datensatzvariablen oder Maxima-Ergebnisse verfügbar";
         preview.append(node("summary", {textContent: title}));
         if (!variables.length) {
-            preview.append(node("p", {textContent: "Legen Sie die Datensatzvariablen in LeTTo an."}));
+            preview.append(node("p", {textContent: "Legen Sie in LeTTo Datensätze oder Maxima-Berechnungen an."}));
             return preview;
         }
         const list = node("div", {className: "dataset-variable-list"});
@@ -146,11 +148,11 @@ function configPluginCircuit(dtoString) {
                 ? LeTToCircuit.displayValue(item.value, item.unit) : null;
             row.insertCell().textContent = formatted?.number ?? item.value ?? "–";
             const unit = row.insertCell();
-            unit.textContent = formatted?.unit || item.unit || "–";
             if (variableUnits[ref] === "missing_unit") {
-                unit.textContent = "fehlt";
-                unit.title = "Als Bauteilwert nur mit Einheit verwendbar.";
-                unit.className = "circuit-missing-unit";
+                unit.textContent = "–";
+                unit.title = "Dimensionslos";
+            } else {
+                unit.textContent = formatted?.unit || item.unit || "–";
             }
         }
         list.append(table);

@@ -6,6 +6,7 @@ from pathlib import Path
 from core.api import create_app
 from core.logging import configure_logging
 from core.settings import ServiceSettings
+from plugins.circuit.diagnostics import log_dataset_transfer
 from plugins.circuit.plugin import PluginCircuit
 from plugins.circuit.variables import add_question_params
 
@@ -18,6 +19,7 @@ settings = ServiceSettings.from_env(
 app = create_app(
     settings=settings, plugins=[PluginCircuit],
     add_question_params=add_question_params,
+    log_dataset_transfer=log_dataset_transfer,
     logger=configure_logging("plugin-circuit", None, "PLUGIN_CIRCUIT_LOG_LEVEL"),
 )
 

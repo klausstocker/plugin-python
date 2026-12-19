@@ -90,11 +90,25 @@ def _preview_value(var: VarDto) -> tuple[float | str | None, str]:
     return number, unit.strip().strip("'").strip()
 
 
+def diagnostic_unit(var: VarDto) -> str:
+    """Only log recognized unit symbols, never arbitrary LeTTo result text."""
+    try:
+        _, raw_unit, _, _ = _quantity_fields(var)
+        parse_unit(raw_unit)
+    except ValueReferenceError as error:
+        return {"missing_unit": "unitless", "wrong_unit": "other"}.get(str(error), "unavailable")
+    return raw_unit.strip().strip("'").strip()
+
+
 def add_question_params(config: PluginConfigDto, question: PluginQuestionDto) -> None:
-    """The teacher dialog receives one dataset from LeTTo. Do not expose Maxima results."""
+    """Show the current dataset and evaluated Maxima results in the teacher dialog."""
     units = {}
-    rows = []
-    for prefix, source in (("", question.vars), ("=", question.mvars)):
+    dataset_rows = []
+    maxima_rows = []
+    # mvars also contains the dataset and constants. Keep their aliases valid
+    # for component references without listing them again as Maxima results.
+    inputs = {name for source in (question.vars, question.cvars) if source for name in source.vars or {}}
+    for prefix, source, rows in (("", question.vars, dataset_rows), ("=", question.mvars, maxima_rows)):
         if not source or not source.vars:
             continue
         for name, var in source.vars.items():
@@ -104,13 +118,12 @@ def add_question_params(config: PluginConfigDto, question: PluginQuestionDto) ->
                 units[ref] = unit
             except ValueReferenceError as error:
                 units[ref] = str(error)
-                if prefix:
-                    continue
                 value, unit = _preview_value(var)
-            if not prefix:
+            if not prefix or name not in inputs:
                 rows.append({"name": name, "value": value, "unit": unit})
     config.params["circuitUnits"] = json.dumps(units)
-    config.params["datasetVariables"] = json.dumps(rows, allow_nan=False)
+    config.params["datasetVariables"] = json.dumps(dataset_rows, allow_nan=False)
+    config.params["maximaVariables"] = json.dumps(maxima_rows, allow_nan=False)
     config.params["dsNr"] = str(question.dsNr)
 
 

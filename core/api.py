@@ -117,11 +117,16 @@ def mount_internal_open(router_prefix: str, registry, configurations, log_datase
     @r.post("/loadplugindto", response_model=PluginDto)
     def load_plugin_dto(req: LoadPluginRequestDto):
         log_dataset_transfer("/open loadplugindto request", question=req.q)
+        plugin_dto = build_plugin_dto(req)
+        log_dataset_transfer("/open loadplugindto response", question=req.q, plugin_dto=plugin_dto)
+        return plugin_dto
+
+    def build_plugin_dto(req: LoadPluginRequestDto):
         pi = registry.create(req.typ or "", req.name or "", req.config or "")
         if not pi:
             return PluginDto()
         tag_name = f"{(req.q.id if req.q else 0)}_{req.name}_{req.nr}"
-        plugin_dto = PluginDto(
+        return PluginDto(
             tagName=tag_name,
             imageUrl="",
             width=500,
@@ -129,8 +134,6 @@ def mount_internal_open(router_prefix: str, registry, configurations, log_datase
             params={"serviceBase": pi.SERVICEPATH},
             jsonData=encode_question_config(pi.client_config(req.config, req.q), pi.CONFIG_MODEL)
         )
-        log_dataset_transfer("/open loadplugindto response", question=req.q, plugin_dto=plugin_dto)
-        return plugin_dto
 
     @r.post("/renderlatex", response_model=PluginRenderDto)
     def render_latex(req: PluginRenderLatexRequestDto):
@@ -212,7 +215,7 @@ def mount_internal_open(router_prefix: str, registry, configurations, log_datase
             timeout=state.timeout,
         )
 
-        updated_state.pluginConfigDto.pluginDto = load_plugin_dto(
+        updated_state.pluginConfigDto.pluginDto = build_plugin_dto(
             LoadPluginRequestDto(
                 typ=updated_state.typ or "",
                 name=updated_state.name or "",

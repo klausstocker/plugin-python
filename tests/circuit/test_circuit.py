@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 from core.api import create_app
 from core.settings import ServiceSettings
+from plugins.circuit.diagnostics import log_dataset_transfer
 from plugins.circuit.evaluation import evaluate, load_circuit
 from plugins.circuit.plugin import PluginCircuit
 from plugins.circuit.variables import add_question_params
@@ -406,7 +407,7 @@ class ApiTest(unittest.TestCase):
         self.addCleanup(env.stop)
         settings = ServiceSettings.from_env("CircuitPlugin", PluginCircuit.VERSION, "/plugincircuit", "test", "MIT")
         self.app = create_app(settings=settings, plugins=[PluginCircuit], logger=logging.getLogger(__name__),
-                              add_question_params=add_question_params)
+                              add_question_params=add_question_params, log_dataset_transfer=log_dataset_transfer)
         self.client = TestClient(self.app)
         self.addCleanup(self.client.close)
         self.request = {"typ": "Circuit", "name": "Plugin1", "config": json.dumps(config())}
@@ -432,6 +433,44 @@ class ApiTest(unittest.TestCase):
         return dict(typ="Circuit", name="Plugin1", config=json.dumps(teacher),
                     q={"vars": dataset, "mvars": combined}, varsQuestion=combined,
                     antwort=json.dumps(circuit()), grade=10)
+
+    def test_debug_compares_actual_requests_without_values_or_synthetic_loads(self):
+        req = self.variable_request(resistance=987654)
+        req["q"].update(id=123, dsNr=0, cvars={"vars": {}}, maxima="private formula")
+        req["q"]["mvars"]["vars"]["gain"] = {"calcErgebnisDto": {"json": '{"d":4}'}}
+        teacher = dict(req, configurationID="private-id")
+        self.client.post("/open/configurationinfo", json=teacher)
+        with self.assertLogs("plugin-circuit.variables", level="DEBUG") as logs:
+            self.client.post("/open/setconfigurationdata", json=dict(teacher, questionDto=req["q"]))
+            dto = self.client.post("/open/loadplugindto", json=req).json()
+            score = self.client.post("/open/score", json=dict(req, pluginDto=dto, varsQuestion=req["q"]["vars"]))
+        self.assertEqual(score.json()["status"], "ANGABEFEHLER_EH")
+        fields = ("questionId=123 dsNr=0 vars=[supply:V] cvars=[] varsMaxima=missing "
+                  "mvars=[supply:V, target:Ohm, gain:unitless]")
+        self.assertEqual([record.getMessage() for record in logs.records], [
+            "/open/setconfigurationdata " + fields,
+            "/open/loadplugindto " + fields,
+            "/open/score questionId=123 dsNr=- varsQuestion=[supply:V]",
+        ])
+
+    def test_diagnostics_handle_absent_fields_and_hide_free_text(self):
+        req = self.variable_request()
+        req["q"] = {"vars": {"vars": {
+            "bad\nname": {"calcErgebnisDto": {"string": "42 secret"}},
+            "unknown": {"calcErgebnisDto": {"type": "ERROR", "string": "private"}},
+        }}}
+        with self.assertLogs("plugin-circuit.variables", level="DEBUG") as logs:
+            self.client.post("/open/reloadplugindto", json=req)
+            self.client.post("/open/score", json=dict(req, varsQuestion=None, pluginDto={"tagName": "private"}))
+        self.assertEqual([record.getMessage() for record in logs.records], [
+            "/open/reloadplugindto questionId=- dsNr=- vars=[<redacted>:other, unknown:unavailable] "
+            "cvars=missing varsMaxima=missing mvars=missing",
+            "/open/score questionId=- dsNr=- varsQuestion=missing",
+        ])
+        with self.assertNoLogs("plugin-circuit.variables", level="INFO"), \
+                patch("plugins.circuit.diagnostics.diagnostic_unit") as unit:
+            self.client.post("/open/loadplugindto", json=req)
+            unit.assert_not_called()
 
     def test_references_resolve_for_each_request_and_stay_out_of_public_data(self):
         for r, points in ((1000, 10), (2000, 7), (1000, 10)):
@@ -466,6 +505,19 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(units["{=target}"], code if unit != "V" else "V")
             self.assertEqual(units["{supply}"], "V")
 
+    def test_dimensionless_gain_is_valid_until_used_directly_as_a_component_value(self):
+        req = self.variable_request()
+        gain = {"calcErgebnisDto": {"json": '{"d":4}'}}
+        req["q"]["vars"]["vars"]["gain"] = gain
+        req["varsQuestion"]["vars"]["gain"] = gain
+        dto = self.client.post("/open/loadplugindto", json=req).json()
+        self.assertNotIn("value_error", json.loads(base64.b64decode(dto["jsonData"])))
+        self.assertEqual(self.client.post("/open/score", json=req).json()["punkteIst"], 10)
+        req["config"] = req["config"].replace("{=target}", "{gain}")
+        score = self.client.post("/open/score", json=req).json()
+        self.assertEqual(score["status"], "ANGABEFEHLER_EH")
+        self.assertIn("Einheit", score["feedback"])
+
     def test_dataset_preview_is_teacher_only_and_keeps_zero_and_missing_units(self):
         req = self.variable_request()
         req["q"]["dsNr"] = 1
@@ -473,6 +525,13 @@ class ApiTest(unittest.TestCase):
             "R1": {"calcErgebnisDto": {"string": "4.7 'kOhm'"}},
             "factor": {"calcErgebnisDto": {"json": '{"d":0}'}},
             "f": {"calcErgebnisDto": {"string": "50 Hz"}},
+        })
+        constant = {"calcErgebnisDto": {"json": '{"d":3.14}'}}
+        req["q"]["cvars"] = {"vars": {"pi": constant}}
+        req["q"]["mvars"]["vars"].update({
+            "pi": constant,
+            "ratio": {"calcErgebnisDto": {"json": '{"d":0}'}},
+            "Uin": {"calcErgebnisDto": {"string": "200 mV"}},
         })
         teacher = dict(req, configurationID="preview")
         self.client.post("/open/configurationinfo", json=teacher)
@@ -489,12 +548,21 @@ class ApiTest(unittest.TestCase):
             {"name": "factor", "value": 0, "unit": ""},
             {"name": "f", "value": "50", "unit": "Hz"},
         ])
+        self.assertEqual(json.loads(result["params"]["maximaVariables"]), [
+            {"name": "target", "value": 1000, "unit": "Ω"},
+            {"name": "ratio", "value": 0, "unit": ""},
+            {"name": "Uin", "value": 0.2, "unit": "V"},
+        ])
         self.assertEqual(result["config"], req["config"])
         for dto in (result["pluginDto"], self.client.post("/open/loadplugindto", json=req).json(),
                     self.client.post("/open/reloadplugindto", json=req).json()):
             self.assertNotIn("datasetVariables", dto["params"])
+            self.assertNotIn("maximaVariables", dto["params"])
             self.assertNotIn(b"factor", base64.b64decode(dto["jsonData"]))
-        self.assertEqual(json.loads(configure({})["params"]["datasetVariables"]), [])
+            self.assertNotIn(b"ratio", base64.b64decode(dto["jsonData"]))
+        empty = configure({})["params"]
+        self.assertEqual(json.loads(empty["datasetVariables"]), [])
+        self.assertEqual(json.loads(empty["maximaVariables"]), [])
 
     def test_prefixed_starter_and_maxima_units_are_converted_once(self):
         req = self.variable_request("kOhm", 1)
