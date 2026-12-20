@@ -7,9 +7,10 @@ The formatter wrapper is installed with `letto-pluginpython-shared` 0.1.0.
 For local service development install `pip install -r requirements.txt -e .`;
 the package declares the existing Ruff, clang-format and sqlparse pins.
 Docker installs a regular wheel using Hatchling 1.33.0 (build-time only).
-This packaging migration changes no formatter versions or configuration.
-Jobe Python 3.14.4 and GCC/G++ 15.2.0 were rechecked in the running container
-on 2026-11-28.
+The Programming image uses Python 3.14.11 and Pydantic 2.14.4 with
+FastAPI 0.168.3 for the formatting endpoints. The tool pins and formatting
+configuration are retained. Jobe Python 3.14.4 and GCC/G++ 15.2.0 were
+rechecked in the running container on 2026-12-20.
 
 The student and teacher Format buttons send source, filename, and the question's
 `formatterConfig` to the plugin. Results preserve Ace Undo and save the answer or

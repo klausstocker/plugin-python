@@ -15,8 +15,9 @@
 <body>
   <h1>Ausführungsumgebung und Werkzeuge</h1>
   <p>Python-, C/C++- und SQL-Aufgaben werden in Jobe ausgeführt. Linter und Autoformatter laufen
-    im Plugin-Dienst. Die folgenden Versionen wurden am <strong>11. Oktober 2026</strong>
-    in den laufenden Projektcontainern geprüft. Bei anderen Installationen oder einem Neubau
+    im Plugin-Dienst. Die folgenden Jobe-Versionen wurden am <strong>20. Dezember 2026</strong>
+    im laufenden Jobe-Container geprüft. Die Versionen des Plugin-Dienstes wurden
+    im gebauten AMD64-Image vom selben Datum geprüft. Bei anderen Installationen oder einem Neubau
     können sich Ubuntu-Paketversionen ändern; die Angaben sind ein geprüfter Versionsstand.</p>
 
   <h2 id="python">Python</h2>
@@ -35,19 +36,38 @@
     </tbody>
   </table>
   <p>Zusätzlich zu NumPy und Pylint enthält die Jobe-Python-Umgebung deren Abhängigkeiten:
-    <code>astroid 4.3.4</code>, <code>dill 0.4.1</code>, <code>isort 9.0.2</code>,
-    <code>mccabe 0.7.0</code>, <code>mypy_extensions 1.1.0</code>, <code>platformdirs 4.14.0</code>
-    und <code>tomlkit 0.15.2</code>. Diese Versionen werden bei der Installation aufgelöst;
-    im neu gebauten Jobe-Image am 31.10.2026 geprüft.</p>
+    <code>astroid 4.4.0</code>, <code>dill 0.4.1</code>, <code>isort 9.0.2</code>,
+    <code>mccabe 0.7.0</code>, <code>mypy_extensions 1.2.0</code>, <code>platformdirs 4.14.9</code>
+    und <code>tomlkit 0.15.3</code>. Diese Versionen werden bei der Installation aufgelöst;
+    im laufenden Jobe-Container am 20.12.2026 geprüft.</p>
   <p>Die Python-Standardbibliothek ist verfügbar, zum Beispiel <code>math</code>,
     <code>csv</code>, <code>json</code> und <code>sqlite3</code>. SQLite benötigt kein zusätzliches
     Python-Paket. Das Programm <code>sqlite3</code> ist ebenfalls in Jobe installiert
-    (Ubuntu-Paket <code>3.46.1-9ubuntu0.3</code>).
+    (Ubuntu-Paket <code>3.46.1-9ubuntu0.5</code>).
     <a href="https://docs.python.org/3.14/library/sqlite3.html" target="_blank" rel="noopener">sqlite3-Dokumentation</a>.</p>
   <p>Jobe verwendet für Python-Antworten <code>/opt/jobe-python/bin/python3</code>.
-    Der Plugin-Dienst selbst verwendet Python <strong>3.14.8</strong>; dessen Webserver-Pakete
+    Der Plugin-Dienst selbst verwendet Python <strong>3.14.11</strong>; dessen Webserver-Pakete
     stehen Studentencode in Jobe nicht automatisch zur Verfügung. Aufgaben stellen
     <code>answer</code>, <code>dataset</code> und <code>helpers</code> für die Lehrertests bereit.</p>
+
+  <h3>Gemeinsame Bibliotheken im Plugin-Dienst (Python, C/C++ und SQL)</h3>
+  <table>
+    <thead><tr><th>Komponente</th><th>Version</th><th>Dokumentation / Verwendung</th></tr></thead>
+    <tbody>
+      <tr><td>FastAPI</td><td>0.168.3</td><td><a href="https://fastapi.tiangolo.com/">HTTP-Schnittstelle</a></td></tr>
+      <tr><td>Uvicorn</td><td>0.58.0</td><td><a href="https://uvicorn.dev/">ASGI-Webserver</a></td></tr>
+      <tr><td>Pydantic</td><td>2.14.4</td><td><a href="https://docs.pydantic.dev/">Datenvalidierung</a></td></tr>
+      <tr><td>HTTPX2</td><td>2.18.1</td><td><a href="https://pypi.org/project/httpx2/">HTTP-Client</a></td></tr>
+      <tr><td>python-multipart</td><td>0.0.37</td><td><a href="https://pypi.org/project/python-multipart/">Datei-Uploads</a></td></tr>
+      <tr><td>Pillow</td><td>13.0.0</td><td><a href="https://pillow.readthedocs.io/">Bildbibliothek</a></td></tr>
+      <tr><td>Markdown</td><td>3.11.4</td><td><a href="https://python-markdown.github.io/">Beispieldokumentation</a></td></tr>
+    </tbody>
+  </table>
+  <p>Das geprüfte Docker-Image verwendet Debian 13.8 Trixie mit
+    OpenSSL <strong>3.5.10</strong> (Debian-Paket 3.5.10-1~deb13u1) und zlib
+    (Debian-Paket 1:1.3.dfsg+really1.3.1-1+deb13u1).
+    <a href="https://packages.debian.org/trixie/openssl">Debian OpenSSL</a>,
+    <a href="https://packages.debian.org/trixie/zlib1g">Debian zlib</a>.</p>
 
   <h3>Linter und Autoformatter im Plugin-Dienst</h3>
   <table>
@@ -82,7 +102,7 @@ quote-style = "double"</code></pre>
     anschließend werden die SQL-Anweisungen der Studierenden und die Python-Unit-Tests ausgeführt.
     Die Ausführung benötigt keine weiteren Pakete. Es gibt keine SQL-Linter-Einstellungen.
     Siehe <a href="SQL.html">SQL-Hilfe</a> für Vorbereitung, Ergebnisdaten und Bewertungs-API.</p>
-  <p>SQLite-Laufzeitversion: <strong>3.46.1</strong>, am 16.10.2026 im laufenden Jobe-Container
+  <p>SQLite-Laufzeitversion: <strong>3.46.1</strong>, am 20.12.2026 im laufenden Jobe-Container
     mit <code>/opt/jobe-python/bin/python3</code> und <code>sqlite3.sqlite_version</code> geprüft.</p>
   <p><strong>SQL-Autoformatter im Plugin-Dienst: sqlparse 0.6.0</strong>.
     Format verwendet für Preparation, Template und Studenten-SQL Großbuchstaben für Schlüsselwörter
@@ -91,7 +111,7 @@ quote-style = "double"</code></pre>
     Eigene Formatierungseinstellungen sind im SQL-Dialog nicht erforderlich.
     <a href="https://sqlparse.readthedocs.io/en/stable/" target="_blank" rel="noopener">sqlparse-Dokumentation</a>.</p>
   <p>Jobe Python 3.14.4 (Ubuntu 3.14.4-1ubuntu0.2) und GCC/G++ 15.2.0
-    (Ubuntu 15.2.0-16ubuntu1) wurden am 31.10.2026 erneut im gebauten Jobe-Image geprüft.</p>
+    (Ubuntu 15.2.0-16ubuntu1) wurden am 20.12.2026 erneut im laufenden Jobe-Container geprüft.</p>
 
   <h2 id="cpp">C/C++</h2>
   <h3>Compiler und Testbibliothek in Jobe</h3>
@@ -103,7 +123,7 @@ quote-style = "double"</code></pre>
           <a href="https://gcc.gnu.org/onlinedocs/gcc-15.2.0/gcc/" target="_blank" rel="noopener">GCC 15.2-Dokumentation</a></td></tr>
       <tr><td>Catch2</td><td>3.16.1</td><td>UnitTest-Framework für die als C++ kompilierten Lehrertests.
         <a href="https://github.com/catchorg/Catch2/tree/v3.16.1/docs" target="_blank" rel="noopener">Catch2-Dokumentation</a></td></tr>
-      <tr><td>{fmt}</td><td>Ubuntu libfmt-dev 10.1.1+ds1-4build1; geprüft am 31.10.2026</td>
+      <tr><td>{fmt}</td><td>Ubuntu libfmt-dev 10.1.1+ds1-4build1; geprüft am 20.12.2026</td>
         <td><code>fmt::format</code> für C++-Antworten und Lehrertests;
           <a href="https://fmt.dev/latest/api/" target="_blank" rel="noopener">fmt-Dokumentation</a></td></tr>
     </tbody>

@@ -20,7 +20,7 @@ COPY scripts/build_examples_docs.py /app/scripts/build_examples_docs.py
 COPY scripts/*.sh    /scripts/
 COPY README.md DEPENDENCIES.md /app/
 
-FROM python:3.14.8-slim-trixie
+FROM python:3.14.11-slim-trixie
 ARG PLUGIN_BUILD_HASH=unknown
 LABEL maintainer="Klaus Stocker"
 LABEL description="PythonCppPlugin"
@@ -38,7 +38,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    libjpeg62-turbo zlib1g \
+    libjpeg62-turbo zlib1g openssl libssl3t64 \
     nano less dos2unix curl \
     && rm -rf /var/lib/apt/lists/*
 

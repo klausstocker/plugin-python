@@ -1,4 +1,4 @@
-FROM python:3.14.8-slim-trixie
+FROM python:3.14.11-slim-trixie
 
 ARG PLUGIN_BUILD_HASH=unknown
 LABEL description="CircuitPlugin" \
@@ -10,6 +10,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PLUGIN_BUILD_HASH=${PLUGIN_BUILD_HASH}
 
 WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    openssl libssl3t64 zlib1g \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY plugins/circuit/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt && pip check

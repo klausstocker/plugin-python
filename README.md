@@ -5,7 +5,9 @@ One application container registers three independent LeTTo plugin types:
 service registration name is `PythonCppPlugin`; image repositories use lowercase
 `klausstocker/python-cpp-plugin` and `klausstocker/python-cpp-plugin-jobe`.
 
-The plugin uses Python 3.14.8; Jobe uses Ubuntu 26.04's Python 3.14.
+The Programming and Circuit images use Python 3.14.11 on Debian Trixie slim.
+Jobe uses Ubuntu 26.04's Python 3.14. Rebuild the plugin images with fresh base
+images to receive current Debian OpenSSL and zlib security updates.
 See [dependencies and upgrades](DEPENDENCIES.md) for versions, runtime details,
 and the update procedure.
 
