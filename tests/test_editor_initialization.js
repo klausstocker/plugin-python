@@ -165,9 +165,10 @@ test('Circuit: only teachers can enter references and see which variable has no 
         assert.equal(variableIssue(part, {[value]: 'Ω'}), '');
         assert.match(variableIssue(part, {[value]: 'missing_unit'}), /R2 .*keine Einheit.*Ω/);
         assert.match(variableIssue(part, {[value]: 'V'}), /falsche Einheit/);
-        assert.match(variableIssue(part, {}), /nicht verfügbar/);
+        assert.equal(variableIssue(part, {}), '');
     }
     assert.ok(parse('{=a+b}', 'Ω', true).error);
+    assert.match(variableIssue({kind: 'resistor', id: 'r', value: '{=a+b}'}, {}), /Variablenreferenz/);
 });
 
 test('Circuit: generated designators reserve existing labels and share prefixes across transistor types', () => {

@@ -75,21 +75,6 @@ def quantity(var: VarDto) -> tuple[float, str]:
     return result, unit
 
 
-def _preview_value(var: VarDto) -> tuple[float | str | None, str]:
-    """Keep non-component variables visible, including unitless factors and text."""
-    try:
-        number, unit, _, text = _quantity_fields(var)
-    except ValueReferenceError:
-        return None, ""
-    if number is None and text:
-        number = text[1]
-    if number is None:
-        number = var.calcErgebnisDto.string
-    if not isinstance(number, (str, int, float)) or (isinstance(number, float) and not math.isfinite(number)):
-        number = None
-    return number, unit.strip().strip("'").strip()
-
-
 def diagnostic_unit(var: VarDto) -> str:
     """Only log recognized unit symbols, never arbitrary LeTTo result text."""
     try:
@@ -101,30 +86,22 @@ def diagnostic_unit(var: VarDto) -> str:
 
 
 def add_question_params(config: PluginConfigDto, question: PluginQuestionDto) -> None:
-    """Show the current dataset and evaluated Maxima results in the teacher dialog."""
+    """Provide unit hints only for variables available to the teacher dialog."""
     units = {}
-    dataset_rows = []
-    maxima_rows = []
-    # mvars also contains the dataset and constants. Keep their aliases valid
-    # for component references without listing them again as Maxima results.
-    inputs = {name for source in (question.vars, question.cvars) if source for name in source.vars or {}}
-    for prefix, source, rows in (("", question.vars, dataset_rows), ("=", question.mvars, maxima_rows)):
+    for prefix, source in (("", question.vars), ("=", question.mvars)):
         if not source or not source.vars:
             continue
         for name, var in source.vars.items():
+            calc = var.calcErgebnisDto
+            if not calc or not (calc.json_value or calc.string):
+                continue
             ref = "{" + prefix + name + "}"
             try:
-                value, unit = quantity(var)
+                _, unit = quantity(var)
                 units[ref] = unit
             except ValueReferenceError as error:
                 units[ref] = str(error)
-                value, unit = _preview_value(var)
-            if not prefix or name not in inputs:
-                rows.append({"name": name, "value": value, "unit": unit})
     config.params["circuitUnits"] = json.dumps(units)
-    config.params["datasetVariables"] = json.dumps(dataset_rows, allow_nan=False)
-    config.params["maximaVariables"] = json.dumps(maxima_rows, allow_nan=False)
-    config.params["dsNr"] = str(question.dsNr)
 
 
 def resolve_values(raw: dict, dataset: VarHashDto | None, maxima: VarHashDto | None) -> None:

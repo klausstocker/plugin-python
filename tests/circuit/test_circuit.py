@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from core.api import create_app
 from core.settings import ServiceSettings
-from plugins.circuit.diagnostics import log_dataset_transfer
+from plugins.circuit.diagnostics import log_dataset_transfer, with_request_id
 from plugins.circuit.evaluation import evaluate, load_circuit
 from plugins.circuit.plugin import PluginCircuit
 from plugins.circuit.variables import add_question_params
@@ -408,6 +408,7 @@ class ApiTest(unittest.TestCase):
         settings = ServiceSettings.from_env("CircuitPlugin", PluginCircuit.VERSION, "/plugincircuit", "test", "MIT")
         self.app = create_app(settings=settings, plugins=[PluginCircuit], logger=logging.getLogger(__name__),
                               add_question_params=add_question_params, log_dataset_transfer=log_dataset_transfer)
+        self.app.middleware("http")(with_request_id)
         self.client = TestClient(self.app)
         self.addCleanup(self.client.close)
         self.request = {"typ": "Circuit", "name": "Plugin1", "config": json.dumps(config())}
@@ -447,7 +448,14 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(score.json()["status"], "ANGABEFEHLER_EH")
         fields = ("questionId=123 dsNr=0 vars=[supply:V] cvars=[] varsMaxima=missing "
                   "mvars=[supply:V, target:Ohm, gain:unitless]")
-        self.assertEqual([record.getMessage() for record in logs.records], [
+        messages = [record.getMessage() for record in logs.records]
+        self.assertEqual(len(messages), 3)
+        for message in messages:
+            self.assertRegex(message, r" requestId=[a-f0-9]{12} ")
+        self.assertEqual(len({message.split()[1] for message in messages}), 3)
+        for secret in ("987654", "private formula", "private-id", "reference_resistor"):
+            self.assertNotIn(secret, str(messages))
+        self.assertEqual([m.split()[0] + " " + m.split(" ", 2)[2] for m in messages], [
             "/open/setconfigurationdata " + fields,
             "/open/loadplugindto " + fields,
             "/open/score questionId=123 dsNr=- varsQuestion=[supply:V]",
@@ -460,13 +468,15 @@ class ApiTest(unittest.TestCase):
             "unknown": {"calcErgebnisDto": {"type": "ERROR", "string": "private"}},
         }}}
         with self.assertLogs("plugin-circuit.variables", level="DEBUG") as logs:
-            self.client.post("/open/reloadplugindto", json=req)
-            self.client.post("/open/score", json=dict(req, varsQuestion=None, pluginDto={"tagName": "private"}))
-        self.assertEqual([record.getMessage() for record in logs.records], [
-            "/open/reloadplugindto questionId=- dsNr=- vars=[<redacted>:other, unknown:unavailable] "
-            "cvars=missing varsMaxima=missing mvars=missing",
-            "/open/score questionId=- dsNr=- varsQuestion=missing",
-        ])
+            self.client.post("/open/reloadplugindto", json=req, headers={"X-Request-ID": "test-id"})
+            self.client.post("/open/score", json=dict(req, varsQuestion=None, pluginDto={"tagName": "private"}),
+                             headers={"X-Request-ID": "private invalid id"})
+        messages = [record.getMessage() for record in logs.records]
+        self.assertEqual(len(messages), 2)
+        self.assertIn("requestId=test-id", messages[0])
+        self.assertIn("vars=[<redacted>:other, unknown:unavailable]", messages[0])
+        self.assertRegex(messages[1], r"requestId=[a-f0-9]{12} questionId=- dsNr=- varsQuestion=missing")
+        self.assertNotIn("private", str(messages))
         with self.assertNoLogs("plugin-circuit.variables", level="INFO"), \
                 patch("plugins.circuit.diagnostics.diagnostic_unit") as unit:
             self.client.post("/open/loadplugindto", json=req)
@@ -518,51 +528,22 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(score["status"], "ANGABEFEHLER_EH")
         self.assertIn("Einheit", score["feedback"])
 
-    def test_dataset_preview_is_teacher_only_and_keeps_zero_and_missing_units(self):
+    def test_teacher_keeps_references_without_variable_table_or_maxima_results(self):
         req = self.variable_request()
-        req["q"]["dsNr"] = 1
-        req["q"]["vars"]["vars"].update({
-            "R1": {"calcErgebnisDto": {"string": "4.7 'kOhm'"}},
-            "factor": {"calcErgebnisDto": {"json": '{"d":0}'}},
-            "f": {"calcErgebnisDto": {"string": "50 Hz"}},
-        })
-        constant = {"calcErgebnisDto": {"json": '{"d":3.14}'}}
-        req["q"]["cvars"] = {"vars": {"pi": constant}}
-        req["q"]["mvars"]["vars"].update({
-            "pi": constant,
-            "ratio": {"calcErgebnisDto": {"json": '{"d":0}'}},
-            "Uin": {"calcErgebnisDto": {"string": "200 mV"}},
-        })
-        teacher = dict(req, configurationID="preview")
+        req["q"]["mvars"] = None
+        req["q"]["vars"]["vars"]["empty"] = {"calcErgebnisDto": None}
+        teacher = dict(req, configurationID="no-maxima")
         self.client.post("/open/configurationinfo", json=teacher)
-
-        def configure(question):
-            return self.client.post("/open/setconfigurationdata", json=dict(
-                teacher, configuration=req["config"], questionDto=question)).json()
-
-        result = configure(req["q"])
-        self.assertEqual(result["params"]["dsNr"], "1")
-        self.assertEqual(json.loads(result["params"]["datasetVariables"]), [
-            {"name": "supply", "value": 5, "unit": "V"},
-            {"name": "R1", "value": 4700, "unit": "Ω"},
-            {"name": "factor", "value": 0, "unit": ""},
-            {"name": "f", "value": "50", "unit": "Hz"},
-        ])
-        self.assertEqual(json.loads(result["params"]["maximaVariables"]), [
-            {"name": "target", "value": 1000, "unit": "Ω"},
-            {"name": "ratio", "value": 0, "unit": ""},
-            {"name": "Uin", "value": 0.2, "unit": "V"},
-        ])
+        result = self.client.post("/open/setconfigurationdata", json=dict(
+            teacher, configuration=req["config"], questionDto=req["q"])).json()
         self.assertEqual(result["config"], req["config"])
-        for dto in (result["pluginDto"], self.client.post("/open/loadplugindto", json=req).json(),
-                    self.client.post("/open/reloadplugindto", json=req).json()):
-            self.assertNotIn("datasetVariables", dto["params"])
-            self.assertNotIn("maximaVariables", dto["params"])
-            self.assertNotIn(b"factor", base64.b64decode(dto["jsonData"]))
-            self.assertNotIn(b"ratio", base64.b64decode(dto["jsonData"]))
-        empty = configure({})["params"]
-        self.assertEqual(json.loads(empty["datasetVariables"]), [])
-        self.assertEqual(json.loads(empty["maximaVariables"]), [])
+        self.assertEqual(json.loads(result["params"]["circuitUnits"]), {"{supply}": "V"})
+        for key in ("datasetVariables", "maximaVariables", "dsNr"):
+            self.assertNotIn(key, result["params"])
+        dto = self.client.post("/open/loadplugindto", json=req).json()
+        self.assertEqual(json.loads(base64.b64decode(dto["jsonData"]))["value_error"], "missing_variable")
+        req["varsQuestion"] = req["q"]["vars"]
+        self.assertEqual(self.client.post("/open/score", json=req).json()["status"], "ANGABEFEHLER_EH")
 
     def test_prefixed_starter_and_maxima_units_are_converted_once(self):
         req = self.variable_request("kOhm", 1)
@@ -663,8 +644,9 @@ class ApiTest(unittest.TestCase):
         for cid in ("", "maxima-dialog"):
             request = dict(self.request, configurationID=cid)
             info = self.client.post("/open/configurationinfo", json=request).json()
-            for flag in ("useQuestion", "useVars", "useCVars", "useMaximaVars", "useMVars", "calcMaxima"):
+            for flag in ("useQuestion", "useVars", "useCVars", "useMaximaVars", "useMVars"):
                 self.assertIs(info[flag], True, (cid, flag))
+            self.assertFalse(info["calcMaxima"])
             self.assertFalse(info["addDataSet"])
             if cid:
                 state = self.app.state.plugin_configurations.get_configuration_state(cid)

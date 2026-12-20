@@ -114,10 +114,12 @@ var LeTToCircuit = (() => {
         return display.number + " " + display.unit;
     }
 
+    const referencePattern = /^\{=?[A-Za-z_][A-Za-z0-9_]*\}$/;
+
     function parseComponentValue(input, expected, allowReference = false) {
         const text = input.trim();
         if (!text) return {value: null};
-        if (allowReference && /^\{=?[A-Za-z_][A-Za-z0-9_]*\}$/.test(text)) return {value: text};
+        if (allowReference && referencePattern.test(text)) return {value: text};
         const match = /^\+?(\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE]([+-]?\d+))?\s*(.*)$/.exec(text);
         if (!match) return {error: "Bitte einen gültigen Wert mit Einheit eingeben."};
         if (!match[3]) return {error: "Einheit fehlt. Erwartet wird " + expected + " mit optionalem SI-Präfix."};
@@ -136,9 +138,10 @@ var LeTToCircuit = (() => {
         if (typeof part.value !== "string") return "";
         const expected = kinds[part.kind]?.unit;
         const actual = units[part.value];
-        if (actual === expected) return "";
         const name = (part.label || part.id) + " (" + part.value + ") ";
-        if (!actual) return name + "ist im aktuellen Datensatz nicht verfügbar.";
+        if (!referencePattern.test(part.value)) return name + "ist keine gültige Variablenreferenz.";
+        // LeTTo may omit calculated values in the teacher dialog.
+        if (actual == null || actual === expected) return "";
         if (actual === "missing_unit") return name + "hat keine Einheit. Bitte in LeTTo " + expected + " angeben.";
         if (actual === "invalid_value") return name + "liefert keinen gültigen Bauteilwert.";
         return name + "hat die falsche Einheit. Erwartet wird " + expected + ".";
@@ -582,24 +585,7 @@ var LeTToCircuit = (() => {
                 grid-template-columns: minmax(0, 1fr) auto; row-gap: 0;
             }
             .letto-circuit .circuit-config-main:has(+ .circuit-config-help:not([open])) { display: contents; }
-            .letto-circuit .circuit-config-main > :is(.circuit-editors, .circuit-status, .circuit-dataset) { grid-column: 1 / -1; }
-            .letto-circuit .circuit-dataset {
-                margin-top: 8px; border: 1px solid var(--circuit-border); border-radius: 6px; overflow: hidden;
-            }
-            .letto-circuit .circuit-dataset summary {
-                cursor: pointer; font-weight: 600; padding: 8px 12px; background: var(--circuit-toolbar);
-            }
-            .letto-circuit .circuit-dataset p { margin: 8px 12px; }
-            .letto-circuit .dataset-variable-list { max-height: 12rem; overflow: auto; }
-            .letto-circuit .dataset-variable-table { width: 100%; border-spacing: 0; text-align: left; }
-            .letto-circuit .dataset-variable-table :is(th, td) {
-                padding: 5px 12px; border-top: 1px solid var(--circuit-border); overflow-wrap: anywhere;
-            }
-            .letto-circuit .dataset-variable-table thead th {
-                position: sticky; top: 0; background: var(--circuit-toolbar); text-align: left;
-            }
-            .letto-circuit .dataset-variable-table tbody th { font: 1em monospace; text-align: left; }
-            .letto-circuit .dataset-variable-table tr > :nth-child(2) { text-align: right; font-variant-numeric: tabular-nums; }
+            .letto-circuit .circuit-config-main > :is(.circuit-editors, .circuit-status) { grid-column: 1 / -1; }
             .letto-circuit .circuit-config-help:not([open]) {
                 grid-area: 1 / 2; align-self: center; padding: 0;
             }

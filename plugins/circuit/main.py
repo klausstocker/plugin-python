@@ -6,7 +6,7 @@ from pathlib import Path
 from core.api import create_app
 from core.logging import configure_logging
 from core.settings import ServiceSettings
-from plugins.circuit.diagnostics import log_dataset_transfer
+from plugins.circuit.diagnostics import log_dataset_transfer, with_request_id
 from plugins.circuit.plugin import PluginCircuit
 from plugins.circuit.variables import add_question_params
 
@@ -22,6 +22,7 @@ app = create_app(
     log_dataset_transfer=log_dataset_transfer,
     logger=configure_logging("plugin-circuit", None, "PLUGIN_CIRCUIT_LOG_LEVEL"),
 )
+app.middleware("http")(with_request_id)
 
 
 @app.get(f"{PluginCircuit.SERVICEPATH}/buildhash")

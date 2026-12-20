@@ -498,10 +498,11 @@ PLUGIN_CIRCUIT_LOG_LEVEL=DEBUG docker compose -f docker-service-plugincircuit.ym
 docker compose -f docker-service-plugincircuit.yml logs -f circuitplugin 2>&1 | grep -F 'plugin-circuit.variables'
 ```
 
-Compare `mvars` on `/open/loadplugindto` with `varsQuestion` on `/open/score`.
-The logger includes identifiers and recognized Circuit units. It omits values,
-formulas, answers and credentials.
-`missing` means the variable set is absent, `[]` means it is empty, and
+Compare `mvars` on `/open/loadplugindto` and `/open/setconfigurationdata`
+with `varsQuestion` on `/open/score`. Each DEBUG entry uses the incoming
+`X-Request-ID` if valid or a locally generated ID. The logger lists up to
+64 variable names and recognized units per set. It omits values, formulas,
+answers and credentials. `missing` means the set is absent, `[]` means it is empty.
 `unitless` is normal for factors such as `gain`. The score request has no
 dataset number. Its question ID is available only with a matching plugin tag.
 After testing, run the same `up -d circuitplugin` command without the inline

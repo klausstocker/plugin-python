@@ -68,7 +68,6 @@ class PluginCircuit(BasePlugin):
     CONFIG_MODEL = PublicConfig
     INIT_JS = "initPluginCircuit"
     CONFIG_JS = "configPluginCircuit"
-    CALC_MAXIMA = True
     DETAILED_HELPFILE = "help/Circuit.html"
     HELPFILES = [DETAILED_HELPFILE]
     IMAGE_TEMPLATE_LABEL = "Schaltungseditor"

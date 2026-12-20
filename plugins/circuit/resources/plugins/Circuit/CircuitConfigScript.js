@@ -33,17 +33,11 @@ function configPluginCircuit(dtoString) {
     summary.append(node("span", {textContent: helpTitle}));
     const tips = node("ul");
     for (const tip of [
-        "Zeichnen Sie die richtige Schaltung unter „Musterlösung“. Bauteiltypen aus der Musterlösung oder Startschaltung sind automatisch erlaubt. Unter „Configuration“ können Sie weitere Typen für Lernende freigeben.",
-        "Platzieren Sie Input/Output in der Musterlösung. Die Anschlüsse werden automatisch in die Startschaltung übernommen und können nur in der Musterlösung entfernt werden.",
-        "Ein Port ist ein externer Anschluss mit optionaler Beschriftung. Lassen Sie „Port vorgeben“ in der Musterlösung aktiviert, um ihn in die Startschaltung zu übernehmen. Ohne Häkchen können Lernende ihn selbst platzieren.",
-        "Ziehen Sie ein Symbol aus der Bibliothek rechts ins Raster oder klicken Sie zuerst auf das Symbol und dann ins Raster. Esc oder Loslassen außerhalb der Zeichenfläche bricht das Ziehen ab.",
-        "Nach dem Klick auf den ersten Anschluss folgt eine gestrichelte Vorschau dem Mauszeiger. Klicken Sie auf den Zielanschluss, ins Raster für einen Knickpunkt oder auf eine Leitung für einen Abzweig.",
-        "Der Editor sucht einen rechtwinkligen Weg um die Bauteile. Halten Sie beim Klick auf das Ziel Strg (auf dem Mac ⌘) gedrückt, um auch diagonale Segmente zuzulassen.",
-        "Wählen Sie eine Leitung aus und ziehen Sie daran, um einen Knickpunkt zu setzen. Verschieben Sie markierte Knickpunkte durch Ziehen oder löschen Sie sie per Doppelklick. Kleine Bögen kennzeichnen Kreuzungen ohne elektrische Verbindung.",
-        "Ziehen Sie einen Verbindungsknoten, um ihn zu verschieben. Ein Klick wählt ihn aus. Ein weiterer Klick darauf beginnt eine neue Leitung.",
-        "Wählen Sie ein Symbol aus. Strg+R dreht es um 90°, Strg+E spiegelt es. Auf dem Mac verwenden Sie ⌘.",
-        "Geben Sie Werte mit Einheit ein, etwa 10 kΩ oder 100 nF. Für Datensatzwerte verwenden Sie {R1}, für Maxima-Ergebnisse {=Rf}. Die Variable muss in LeTTo eine passende Einheit haben.",
-        "Die Gewichte bestimmen den Anteil an den Gesamtpunkten. Für Bauteilwerte gilt der größere Wert aus absoluter Toleranz (SI) und relativer Toleranz (% des Musterwerts).",
+        "Zeichnen Sie die Musterlösung. In der Startschaltung legen Sie fest, was Lernende vorfinden.",
+        "Setzen Sie Input/Output in der Musterlösung. Aktivieren Sie bei Ports „Port vorgeben“, um sie zu übernehmen.",
+        "Ziehen Sie Bauteile ins Raster. Klicken Sie zwei Anschlüsse an, um sie zu verbinden. Esc bricht ab.",
+        "Geben Sie Werte mit Einheit ein, etwa 10 kΩ. Lassen Sie gesuchte Werte in der Startschaltung leer.",
+        "Unter „Configuration“ legen Sie weitere Bauteile, Gewichte und Toleranzen fest.",
     ]) {
         tips.append(node("li", {textContent: tip}));
     }
@@ -116,49 +110,8 @@ function configPluginCircuit(dtoString) {
         control.className = "tab-btn";
         tabs.append(control);
     }
-    main.append(tabs, panel, status, datasetPreview());
+    main.append(tabs, panel, status);
     section.append(main, help);
-
-    function datasetPreview() {
-        const dataset = client.namedDatasetVariables(parse(dto.params?.datasetVariables), true);
-        const maxima = client.namedDatasetVariables(parse(dto.params?.maximaVariables), true);
-        const variables = [...dataset, ...maxima.map(item => ({...item, name: "=" + item.name}))];
-        const preview = node("details", {className: "circuit-dataset", open: variables.length > 0});
-        const nr = Number(dto.params?.dsNr);
-        const title = variables.length ? "Datensatzvariablen und Maxima-Ergebnisse · Datensatz " + (nr > 0 ? nr : 1)
-            : "Keine Datensatzvariablen oder Maxima-Ergebnisse verfügbar";
-        preview.append(node("summary", {textContent: title}));
-        if (!variables.length) {
-            preview.append(node("p", {textContent: "Legen Sie in LeTTo Datensätze oder Maxima-Berechnungen an."}));
-            return preview;
-        }
-        const list = node("div", {className: "dataset-variable-list"});
-        const table = node("table", {className: "dataset-variable-table"});
-        table.setAttribute("aria-label", title);
-        const heading = table.createTHead().insertRow();
-        for (const label of ["Variable", "Wert", "Einheit"]) {
-            heading.append(node("th", {scope: "col", textContent: label}));
-        }
-        const body = table.createTBody();
-        for (const item of variables) {
-            const ref = "{" + item.name + "}";
-            const row = body.insertRow();
-            row.append(node("th", {scope: "row", textContent: ref}));
-            const formatted = Number.isFinite(item.value) && variableUnits[ref] === item.unit
-                ? LeTToCircuit.displayValue(item.value, item.unit) : null;
-            row.insertCell().textContent = formatted?.number ?? item.value ?? "–";
-            const unit = row.insertCell();
-            if (variableUnits[ref] === "missing_unit") {
-                unit.textContent = "–";
-                unit.title = "Dimensionslos";
-            } else {
-                unit.textContent = formatted?.unit || item.unit || "–";
-            }
-        }
-        list.append(table);
-        preview.append(list);
-        return preview;
-    }
 
     const panels = {};
     for (const [key, diagram] of Object.entries(diagrams)) {
