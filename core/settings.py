@@ -65,3 +65,13 @@ class ServiceSettings:
     @property
     def external_open_url(self) -> str:
         return f"{self.external_uri or self.service_path}/api/open"
+
+    def public_service_url(self, service_path: str, request_base_url: str) -> str:
+        if not self.external_uri:
+            return request_base_url.rstrip("/") + service_path
+        if service_path == self.service_path:
+            return self.external_uri
+        if self.external_uri.endswith(self.service_path):
+            return self.external_uri[:-len(self.service_path)] + service_path
+        # A custom public alias of the primary plugin can coexist with the other service paths.
+        return urlsplit(self.external_uri)._replace(path=service_path, query="", fragment="").geturl()

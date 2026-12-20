@@ -5,7 +5,7 @@ import os
 from contextlib import asynccontextmanager
 from datetime import datetime
 
-from fastapi import APIRouter, Body, FastAPI
+from fastapi import APIRouter, Body, FastAPI, Request
 from fastapi.responses import FileResponse, PlainTextResponse
 
 from core.base_plugin import BasePlugin
@@ -15,6 +15,7 @@ from core.dto import (
     AdminInfoDto,
     ConfigurationMode,
     ImageBase64Dto,
+    ImageUrlDto,
     LoadPluginRequestDto,
     PluginAngabeRequestDto,
     PluginConfigDto,
@@ -42,7 +43,8 @@ from core.settings import ServiceSettings
 from core.static_resources import install_static_resources, sync_resources_for_webserver
 
 
-def mount_internal_open(router_prefix: str, registry, configurations, log_dataset_transfer) -> APIRouter:
+def mount_internal_open(router_prefix: str, registry, configurations, log_dataset_transfer,
+                        settings: ServiceSettings) -> APIRouter:
     r = APIRouter(prefix=router_prefix)
 
     @r.get("/pluginlist")
@@ -76,9 +78,19 @@ def mount_internal_open(router_prefix: str, registry, configurations, log_datase
         return PluginDatasetListDto(datasets=[])
 
     @r.post("/image", response_model=ImageBase64Dto)
-    def image(req: PluginRequestDto):
+    def image(req: PluginRequestDto, request: Request):
         pi = registry.create(req.typ or "", req.name or "", req.config or "")
-        return ImageBase64Dto(error="unknown plugin") if not pi else pi.get_image_base64(req.params or "", req.q)
+        if not pi:
+            return ImageBase64Dto(error="unknown plugin")
+        service_base = settings.public_service_url(pi.SERVICEPATH, str(request.base_url))
+        return pi.get_image_base64(req.params or "", req.q, service_base)
+
+    @r.post("/imageurl", response_model=ImageUrlDto)
+    def image_url(req: PluginRequestDto, request: Request):
+        pi = registry.create(req.typ or "", req.name or "", req.config or "")
+        if not pi:
+            return ImageUrlDto(imageUrl="", error="unknown plugin")
+        return pi.get_image_url(settings.public_service_url(pi.SERVICEPATH, str(request.base_url)))
 
     @r.post("/imagetemplates")
     def image_templates(req: PluginRequestDto):
@@ -115,20 +127,21 @@ def mount_internal_open(router_prefix: str, registry, configurations, log_datase
         return req.pluginstring
 
     @r.post("/loadplugindto", response_model=PluginDto)
-    def load_plugin_dto(req: LoadPluginRequestDto):
+    def load_plugin_dto(req: LoadPluginRequestDto, request: Request):
         log_dataset_transfer("/open loadplugindto request", question=req.q)
-        plugin_dto = build_plugin_dto(req)
+        plugin_dto = build_plugin_dto(req, request)
         log_dataset_transfer("/open loadplugindto response", question=req.q, plugin_dto=plugin_dto)
         return plugin_dto
 
-    def build_plugin_dto(req: LoadPluginRequestDto):
+    def build_plugin_dto(req: LoadPluginRequestDto, request: Request):
         pi = registry.create(req.typ or "", req.name or "", req.config or "")
         if not pi:
             return PluginDto()
         tag_name = f"{(req.q.id if req.q else 0)}_{req.name}_{req.nr}"
+        service_base = settings.public_service_url(pi.SERVICEPATH, str(request.base_url))
         return PluginDto(
             tagName=tag_name,
-            imageUrl="",
+            imageUrl=pi.get_image_url(service_base).imageUrl or "",
             width=500,
             height=500,
             params={"serviceBase": pi.SERVICEPATH},
@@ -183,7 +196,7 @@ def mount_internal_open(router_prefix: str, registry, configurations, log_datase
         return pi.plugin_configuration_info(cid)
 
     @r.post("/setconfigurationdata", response_model=PluginConfigDto)
-    def set_configuration_data(req: PluginSetConfigurationDataRequestDto):
+    def set_configuration_data(req: PluginSetConfigurationDataRequestDto, request: Request):
         log_dataset_transfer("/open setconfigurationdata request", question=req.questionDto)
         state = configurations.get_configuration_state(req.configurationID)
         if state is None:
@@ -210,7 +223,8 @@ def mount_internal_open(router_prefix: str, registry, configurations, log_datase
                 config=updated_state.config or "",
                 q=updated_state.questionDto or None,
                 configurationID=updated_state.configurationID,
-            )
+            ),
+            request,
         )
 
         return updated_state.pluginConfigDto
@@ -223,7 +237,7 @@ def mount_internal_open(router_prefix: str, registry, configurations, log_datase
         return state.config or ""
 
     @r.post("/reloadplugindto", response_model=PluginDto)
-    def reload_plugin_dto(req: LoadPluginRequestDto):
+    def reload_plugin_dto(req: LoadPluginRequestDto, request: Request):
         log_dataset_transfer("/open reloadplugindto request", question=req.q)
         effective_typ = req.typ or ""
         effective_name = req.name or ""
@@ -244,9 +258,10 @@ def mount_internal_open(router_prefix: str, registry, configurations, log_datase
 
         tag_name = f"{(effective_question.id if effective_question else 0)}_{effective_name}_{req.nr or 0}"
         client_config = pi.client_config(effective_config, effective_question)
+        service_base = settings.public_service_url(pi.SERVICEPATH, str(request.base_url))
         plugin_dto = PluginDto(
             tagName=tag_name,
-            imageUrl="",
+            imageUrl=pi.get_image_url(service_base).imageUrl or "",
             width=500,
             height=500,
             params={"config": client_config or "", "serviceBase": pi.SERVICEPATH},
@@ -351,7 +366,7 @@ def create_app(
                 teacher_params=teacher_params, uses_jquery=plugin.dev_uses_jquery, student_hint=plugin.dev_student_hint,
             )
     for prefix in ("/open", f"{settings.service_path}/open"):
-        app.include_router(mount_internal_open(prefix, registry, configurations, log_dataset_transfer))
+        app.include_router(mount_internal_open(prefix, registry, configurations, log_dataset_transfer, settings))
 
     extern_router = APIRouter(prefix=settings.external_open)
 
@@ -375,16 +390,17 @@ def create_app(
 
 
     @extern_router.post("/reloadplugindto", response_model=PluginDto)
-    def extern_reload(req: LoadPluginRequestDto):
+    def extern_reload(req: LoadPluginRequestDto, request: Request):
         # Use the /open implementation semantics
         pi = registry.create(req.typ or "", req.name or "", req.config or "")
         if not pi:
             return PluginDto()
         tag_name = f"{(req.q.id if req.q else 0)}_{req.name}_{req.nr}"
         client_config = pi.client_config(req.config, req.q)
+        service_base = settings.public_service_url(pi.SERVICEPATH, str(request.base_url))
         return PluginDto(
             tagName=tag_name,
-            imageUrl="",
+            imageUrl=pi.get_image_url(service_base).imageUrl or "",
             width=500,
             height=500,
             params={"config": client_config or "", "serviceBase": pi.SERVICEPATH},

@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import json
 import io
 import os
@@ -15,6 +16,7 @@ from PIL import Image
 from core.static_resources import resource_path
 from app.main import app
 from app.static_resources import install_static_resources
+from plugins.programming.main import create_programming_app
 
 
 class PreviewParser(HTMLParser):
@@ -38,11 +40,12 @@ class TestPluginPreview(unittest.TestCase):
     def test_image_preview_is_static_and_specific_to_each_language(self):
         resources = Path(__file__).resolve().parents[1] / 'plugins/programming/resources'
         images = []
-        with patch.dict(os.environ, {'RESOURCE_DIR': str(resources)}):
+        with patch.dict(os.environ, {'RESOURCE_DIR': str(resources), 'letto_plugin_uri_extern': ''}):
+            client = TestClient(create_programming_app())
             for plugin in ('Python', 'Cpp', 'SQL'):
                 with self.subTest(plugin=plugin):
                     payload = {'typ': plugin, 'config': '{"indication":"private task"}'}
-                    response = self.client.post('/pluginpython/open/image', json=payload)
+                    response = client.post('/pluginpython/open/image', json=payload)
                     self.assertEqual(response.status_code, 200)
                     body = response.json()
                     self.assertFalse(body['error'])
@@ -52,10 +55,46 @@ class TestPluginPreview(unittest.TestCase):
                     with Image.open(io.BytesIO(png)) as image:
                         self.assertEqual(image.format, 'PNG')
                         self.assertEqual(image.size, (body['imageInfoDto']['width'], body['imageInfoDto']['height']))
+                    url = body['imageInfoDto']['url']
+                    version = hashlib.sha256(png).hexdigest()[:16]
+                    self.assertEqual(url, f'http://testserver/plugin{plugin.lower()}/static/editor-preview.png?v={version}')
+                    self.assertEqual(body['imageInfoDto']['pluginTyp'], plugin)
+                    for endpoint in ('/open/imageurl', '/pluginpython/open/imageurl'):
+                        image_url = client.post(endpoint, json=payload).json()
+                        self.assertEqual(image_url['imageUrl'], url)
+                        self.assertEqual(image_url['imageInfoDto'], body['imageInfoDto'])
+                        self.assertFalse(image_url['error'])
+                        self.assertNotIn('base64Image', image_url)
+                    static = client.get(url)
+                    self.assertEqual(static.status_code, 200)
+                    self.assertEqual(static.headers['content-type'], 'image/png')
+                    self.assertEqual(static.content, png)
+                    for endpoint in ('/open/loadplugindto', '/open/reloadplugindto', '/pluginpython/api/open/reloadplugindto'):
+                        self.assertEqual(client.post(endpoint, json=payload).json()['imageUrl'], url)
+                    config_id = f'preview-{plugin}'
+                    client.post('/open/configurationinfo', json={**payload, 'configurationID': config_id}).raise_for_status()
+                    config_response = client.post('/open/setconfigurationdata', json={
+                        'typ': plugin, 'configurationID': config_id, 'configuration': payload['config'],
+                    })
+                    self.assertEqual(config_response.json()['pluginDto']['imageUrl'], url)
                     payload.update(config='{}', params='time=01:23;bgcolor=red')
-                    second = self.client.post('/pluginpython/open/image', json=payload).json()
+                    second = client.post('/pluginpython/open/image', json=payload).json()
                     self.assertEqual(second['base64Image'], body['base64Image'])
+                    self.assertEqual(second['imageInfoDto']['url'], url)
         self.assertEqual(len(set(images)), 3)
+
+    def test_preview_urls_use_the_public_proxy_address(self):
+        resources = Path(__file__).resolve().parents[1] / 'plugins/programming/resources'
+        with patch.dict(os.environ, {'RESOURCE_DIR': str(resources),
+                                    'letto_plugin_uri_extern': 'https://school.example/proxy/pluginpython'}):
+            client = TestClient(create_programming_app())
+            for plugin in ('Python', 'Cpp', 'SQL'):
+                result = client.post('/open/imageurl', json={'typ': plugin}).json()
+                prefix = f'https://school.example/proxy/plugin{plugin.lower()}/static/editor-preview.png?v='
+                self.assertTrue(result['imageUrl'].startswith(prefix), result)
+            unknown = client.post('/open/imageurl', json={'typ': 'unknown'}).json()
+            self.assertEqual(unknown['error'], 'unknown plugin')
+            self.assertFalse(unknown['imageUrl'])
 
     def test_all_plugins_share_readonly_html_and_result_preview(self):
         code = 'Grüße < & "\n</script><script>alert(1)</script>'

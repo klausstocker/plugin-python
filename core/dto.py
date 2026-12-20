@@ -3,7 +3,7 @@
 from enum import IntEnum
 from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 
 class JavascriptLibrary(BaseModel):
@@ -45,7 +45,7 @@ class PluginGeneralInfoList(BaseModel):
 class ImageInfoDto(BaseModel):
     model_config = ConfigDict(extra="ignore")
     version: Optional[str] = ""
-    pluginType: Optional[str] = ""
+    pluginTyp: Optional[str] = Field(default="", validation_alias=AliasChoices("pluginTyp", "pluginType"))
     filename: Optional[str] = ""
     url: Optional[str] = ""
     width: int = 0
@@ -61,7 +61,7 @@ class ImageInfoDto(BaseModel):
 class ImageUrlDto(BaseModel):
     model_config = ConfigDict(extra="ignore")
     imageUrl: Optional[str] = None
-    imageInfo: Optional[ImageInfoDto] = None
+    imageInfoDto: Optional[ImageInfoDto] = Field(default=None, validation_alias=AliasChoices("imageInfoDto", "imageInfo"))
     error: Optional[str] = None
 
 

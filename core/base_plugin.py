@@ -1,6 +1,7 @@
 """Shared plugin metadata, configuration parameters and rendering."""
 
 import base64
+import hashlib
 import os
 import re
 from abc import ABC, abstractmethod
@@ -10,7 +11,7 @@ from pydantic import BaseModel
 from typing import ClassVar, Optional
 
 from core.dto import (
-    ConfigurationMode, ImageBase64Dto, ImageInfoDto, JavascriptLibrary,
+    ConfigurationMode, ImageBase64Dto, ImageInfoDto, ImageUrlDto, JavascriptLibrary,
     PluginAnswerDto, PluginConfigurationInfoDto, PluginDto, PluginGeneralInfo, PluginQuestionDto,
     PluginRenderResultRequestDto, PluginScoreInfoDto, ToleranzDto, VarHashDto,
 )
@@ -128,20 +129,36 @@ class BasePlugin(ABC):
             javaScriptMethode=self.CONFIG_JS,
         )
 
-    def get_image_base64(self, params: str, q: Optional[PluginQuestionDto]) -> ImageBase64Dto:
+    def _preview_image(self, service_base: str | None) -> tuple[bytes, ImageInfoDto]:
         plugin = self.RESOURCE_NAME
         path = os.path.join(os.getenv("RESOURCE_DIR", "/app/resources"),
                             "plugins", plugin, "editor-preview.png")
+        with open(path, "rb") as image:
+            png = image.read()
+        revision = hashlib.sha256(png).hexdigest()[:16]
+        url = f"{(service_base or self.SERVICEPATH).rstrip('/')}/static/editor-preview.png?v={revision}"
+        return png, ImageInfoDto(
+            version=self.VERSION, pluginTyp=self.TYPE, filename="editor-preview.png", url=url,
+            width=1000, height=420, unit="px", alternate=f"{plugin} editor example",
+            title=f"{plugin} editor example",
+        )
+
+    def get_image_url(self, service_base: str | None = None) -> ImageUrlDto:
         try:
-            with open(path, "rb") as image:
-                png = image.read()
+            _, info = self._preview_image(service_base)
         except FileNotFoundError:
-            return ImageBase64Dto(error=f"Editor preview missing for {plugin}")
+            return ImageUrlDto(imageUrl="", error=f"Editor preview missing for {self.RESOURCE_NAME}")
+        return ImageUrlDto(imageUrl=info.url, imageInfoDto=info, error=self.configMessage)
+
+    def get_image_base64(self, params: str, q: Optional[PluginQuestionDto],
+                         service_base: str | None = None) -> ImageBase64Dto:
+        try:
+            png, info = self._preview_image(service_base)
+        except FileNotFoundError:
+            return ImageBase64Dto(error=f"Editor preview missing for {self.RESOURCE_NAME}")
         return ImageBase64Dto(
             base64Image=base64.b64encode(png).decode("ascii"),
-            imageInfoDto=ImageInfoDto(filename="editor-preview.png", width=1000, height=420,
-                                      unit="px", alternate=f"{plugin} editor example",
-                                      title=f"{plugin} editor example"),
+            imageInfoDto=info,
             error=self.configMessage,
         )
 

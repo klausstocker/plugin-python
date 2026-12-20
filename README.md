@@ -212,8 +212,13 @@ student editor in read-only mode. They show `indication` from the plugin DTO
 (falling back to the question configuration), without publishing teacher tests
 or preparation SQL. The editor runs in an isolated frame; its scripts and Ace
 are served by the regular public static routes, without `PLUGIN_DEV_UI`.
-The `/image` endpoint returns a bundled, static editor PNG with a short,
-syntax-highlighted example for the plugin language. Regenerate these images
+Each plugin serves its bundled preview PNG through FastAPI at
+`<serviceBase>/static/editor-preview.png`. The LeTTo `/open/imageurl` endpoint
+and load/reload DTOs return its public URL, with a content-derived version in
+the query string. The `/open/image` endpoint also supports the Base64-image
+protocol and includes the same static URL. `LETTO_PLUGIN_URI_EXTERN` (or
+`letto_plugin_uri_extern`) supplies the public service address behind the proxy.
+The Programming previews show short, syntax-highlighted examples. Regenerate these images
 with `python scripts/render_editor_previews.py` using the existing Pillow
 installation; no browser, execution service, or question data is needed.
 
@@ -1018,6 +1023,7 @@ Interne Plugin-API (wie Java `@RequestMapping("/open")`):
 - `POST /open/gethtml`
 - `POST /open/angabe`
 - `POST /open/image`
+- `POST /open/imageurl`
 - `POST /open/loadplugindto`
 - `POST /open/score`
 - ...

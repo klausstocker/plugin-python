@@ -704,6 +704,16 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(self.client.get(f"/plugincircuit/static/{asset}").status_code, 200, asset)
         image = self.client.post("/open/image", json=self.request).json()
         self.assertTrue(base64.b64decode(image["base64Image"]).startswith(b"\x89PNG"))
+        image_url = self.client.post("/open/imageurl", json=self.request).json()
+        self.assertEqual(image_url["imageInfoDto"], image["imageInfoDto"])
+        self.assertEqual(image_url["imageInfoDto"]["pluginTyp"], "Circuit")
+        self.assertTrue(image_url["imageUrl"].startswith("http://testserver/plugincircuit/static/editor-preview.png?v="))
+        static = self.client.get(image_url["imageUrl"])
+        self.assertEqual(static.status_code, 200)
+        self.assertEqual(static.headers["content-type"], "image/png")
+        self.assertEqual(static.content, base64.b64decode(image["base64Image"]))
+        for endpoint in ("/open/loadplugindto", "/open/reloadplugindto", "/plugincircuit/api/open/reloadplugindto"):
+            self.assertEqual(self.client.post(endpoint, json=self.request).json()["imageUrl"], image_url["imageUrl"])
         self.assertEqual(self.client.get("/plugincircuit/dev/config").status_code, 404)
 
     def test_help_lists_server_dependencies_and_serves_logos_locally(self):
