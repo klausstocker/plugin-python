@@ -11,7 +11,8 @@ from typing import ClassVar, Optional
 
 from core.dto import (
     ConfigurationMode, ImageBase64Dto, ImageInfoDto, JavascriptLibrary,
-    PluginAnswerDto, PluginDto, PluginGeneralInfo, PluginQuestionDto, PluginScoreInfoDto, ToleranzDto, VarHashDto,
+    PluginAnswerDto, PluginConfigurationInfoDto, PluginDto, PluginGeneralInfo, PluginQuestionDto,
+    PluginRenderResultRequestDto, PluginScoreInfoDto, ToleranzDto, VarHashDto,
 )
 from core.preview import editor_preview
 from core.static_resources import read_resource_text
@@ -22,6 +23,9 @@ class BasePlugin(ABC):
     CONFIG_MODEL: type[BaseModel]
     dev_example: ClassVar[Callable[[], dict] | None] = None
     dev_config_scripts: ClassVar[tuple[str, ...]] = ()
+    dev_uses_jquery = True
+    dev_student_hint: ClassVar[str | None] = None
+    IMAGE_TEMPLATE_LABEL = "Code-Editor"
     RESOURCE_NAME: str
     SERVICEPATH: str
     VERSION: str
@@ -30,8 +34,10 @@ class BasePlugin(ABC):
     INIT_JS: str
     CONFIG_JS: str
     PLUGIN_TYPE: str
+    USE_MVARS = True
+    CALC_MAXIMA = False
 
-    def client_config(self, config: str | None) -> str | None:
+    def client_config(self, config: str | None, question: PluginQuestionDto | None = None) -> str | None:
         """Return the configuration sent in load and reload responses."""
         return config
 
@@ -106,10 +112,20 @@ class BasePlugin(ABC):
             version=self.VERSION,
             wikiHelp="Plugins",
             help=help_text,
+            useMVars=self.USE_MVARS,
             pluginType=self.PLUGIN_TYPE,
             initPluginJS=self.INIT_JS,
             javaScript=True,
             javascriptLibrariesLocal=libs_local
+        )
+
+    def plugin_configuration_info(self, configuration_id: str) -> PluginConfigurationInfoDto:
+        return PluginConfigurationInfoDto(
+            configurationID=configuration_id,
+            configurationMode=self.configurationMode,
+            useMVars=self.USE_MVARS,
+            calcMaxima=self.CALC_MAXIMA,
+            javaScriptMethode=self.CONFIG_JS,
         )
 
     def get_image_base64(self, params: str, q: Optional[PluginQuestionDto]) -> ImageBase64Dto:
@@ -132,6 +148,9 @@ class BasePlugin(ABC):
     def get_html(self, params: str, q: Optional[PluginQuestionDto], plugin_dto=None) -> str:
         return editor_preview(self.RESOURCE_NAME, self.SERVICEPATH, self.config, plugin_dto,
                               init_js=self.INIT_JS, public_config=self.preview_config)
+
+    def render_result(self, req: PluginRenderResultRequestDto) -> str:
+        return self.get_html("", None, req.pluginDto)
 
     def get_angabe(self) -> str:
         return "Here part or the whole 'Angabe' will be dsiplayed"

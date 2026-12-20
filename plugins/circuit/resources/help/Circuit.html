@@ -1,0 +1,52 @@
+<article lang="de" style="max-width: 52rem; margin: 0 auto; padding: 0.75rem; font-family: system-ui, sans-serif; line-height: 1.55;">
+<h1 style="display: flex; align-items: center; gap: 0.5rem;">
+   <img src="/plugincircuit/static/circuit-logo.png" alt="" width="44" height="44">Circuit
+</h1>
+<h2>Schaltung zeichnen</h2>
+<ul>
+   <li>Ziehen Sie Bauteile ins Raster. Wählen Sie ein Bauteil aus, um Bezeichnung und Wert zu ändern.
+       Geben Sie Werte mit Einheit ein, etwa 4,7 kΩ oder 100 nF.</li>
+   <li>Strg+R dreht das Bauteil, Strg+E spiegelt es. Auf dem Mac verwenden Sie ⌘ statt Strg.</li>
+   <li>Klicken Sie zuerst auf den Startanschluss und dann auf das Ziel. Ein Klick ins Raster setzt
+       einen Knickpunkt, ein Klick auf eine Leitung einen Abzweig. Strg beim Zielklick erlaubt Diagonalen.</li>
+   <li>Ziehen Sie Knoten oder Knickpunkte zum Verschieben. Ein Doppelklick löscht einen Knickpunkt.
+       Ein Bogen kennzeichnet eine Kreuzung ohne Verbindung.</li>
+   <li>Esc bricht das Zeichnen ab oder hebt die Auswahl auf. „Zurücksetzen“ stellt im Schülereditor
+       die Startschaltung wieder her.</li>
+</ul>
+<h2>Aufgabe und Bewertung</h2>
+<ul>
+   <li>Zeichnen Sie die <strong>Musterlösung</strong>. In der <strong>Startschaltung</strong>
+       lassen Sie gesuchte Werte leer. Jeder Bauteilwert braucht die passende Einheit.</li>
+   <li>Input/Output-Anschlüsse werden automatisch aus der Musterlösung übernommen,
+       Ports nur mit „Port vorgeben“.</li>
+   <li>Unter <strong>Configuration</strong> geben Sie weitere Bauteile frei und legen die Gewichte fest.
+       „Gewicht Bezeichnungen“ 0 vergibt feste Namen wie R1 und R2.
+       „Gewicht Werte“ 0 blendet die Bauteilwerte aus.</li>
+   <li>Bezeichnungen und Werte zählen bei korrekter Verschaltung. Für Werte gilt die größere
+       der beiden Toleranzen, absolut in der Basiseinheit oder relativ zum Musterwert.</li>
+</ul>
+<h2 id="bibliotheken">Bibliotheken und Versionen</h2>
+<p style="display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;">
+   <!-- Logo: https://github.com/clientIO/joint/blob/5be6f5706ae45c1e694c844c0960ff4c839e772d/examples/connector-arrows-js/assets/jointjs-logo-red.svg -->
+   <img src="/plugincircuit/static/logos/jointjs.svg" alt="JointJS" width="120" height="34"
+        style="background: white; padding: 0.4rem; border-radius: 0.35rem;">
+   <span style="flex: 1 1 16rem;">Circuit 1.0 verwendet im Browser
+   <a href="https://docs.jointjs.com/">JointJS Core 4.3.5</a> für die Darstellung der
+   Schaltzeichen, das Verschieben der Bauteile und die Leitungsführung.</span>
+</p>
+<p><a href="https://github.com/clientIO/joint/tree/7a58cfd4da6b927f6b5729e0d088c50a0f2ef36e">JointJS-Quellcode</a>
+   · <a href="/plugincircuit/static/vendor/JointJS-LICENSE">JointJS-Lizenz (MPL-2.0)</a></p>
+<h3>Server</h3>
+<ul>
+   <li><a href="https://www.python.org/">Python 3.14.8</a> ist die Laufzeit im Docker-Image
+       (geprüft am 12. Dezember 2026).</li>
+   <li><a href="https://networkx.org/">NetworkX 3.6.1</a> vergleicht die elektrischen Netze
+       der Schülerantwort mit der Musterlösung.</li>
+   <li><a href="https://fastapi.tiangolo.com/">FastAPI 0.143.0</a> stellt die Schnittstelle zu LeTTo bereit.</li>
+   <li><a href="https://www.uvicorn.org/">Uvicorn 0.54.0</a> betreibt den Webserver.</li>
+   <li><a href="https://docs.pydantic.dev/">Pydantic 2.14.0</a> prüft das Format der Schaltungen und Konfigurationen.</li>
+   <li><a href="https://pypi.org/project/httpx2/">HTTPX2 2.13.1</a> übernimmt die HTTP-Anfragen
+       zur Registrierung bei LeTTo Setup.</li>
+</ul>
+</article>

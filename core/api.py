@@ -42,7 +42,7 @@ from core.settings import ServiceSettings
 from core.static_resources import install_static_resources, sync_resources_for_webserver
 
 
-def mount_internal_open(router_prefix: str, registry, configurations, logger, log_dataset_transfer) -> APIRouter:
+def mount_internal_open(router_prefix: str, registry, configurations, log_dataset_transfer) -> APIRouter:
     r = APIRouter(prefix=router_prefix)
 
     @r.get("/pluginlist")
@@ -82,15 +82,9 @@ def mount_internal_open(router_prefix: str, registry, configurations, logger, lo
 
     @r.post("/imagetemplates")
     def image_templates(req: PluginRequestDto):
-        """# PluginPython.getImageTemplates returns Vector<String[]>
-            Liefert eine Liste aller möglichen Varianten von Bildern
-            Element 0 : beschreibender Text
-            Element 1 : PIG Tag
-            Element 2 : Hilfetext
-            @return Liefert eine Liste aller möglichen Varianten von Bildern
-        """
-        logger.debug(f'imagetemplates: {req}')
-        return [["Code-Editor", f'[PIG {req.name} ""]', "Code-Editor"]]
+        plugin = registry.plugins.get(req.typ or "")
+        label = plugin.IMAGE_TEMPLATE_LABEL if plugin else BasePlugin.IMAGE_TEMPLATE_LABEL
+        return [[label, f'[PIG {req.name} ""]', label]]
 
     @r.post("/score", response_model=PluginScoreInfoDto)
     def score(req: PluginScoreRequestDto):
@@ -123,20 +117,23 @@ def mount_internal_open(router_prefix: str, registry, configurations, logger, lo
     @r.post("/loadplugindto", response_model=PluginDto)
     def load_plugin_dto(req: LoadPluginRequestDto):
         log_dataset_transfer("/open loadplugindto request", question=req.q)
+        plugin_dto = build_plugin_dto(req)
+        log_dataset_transfer("/open loadplugindto response", question=req.q, plugin_dto=plugin_dto)
+        return plugin_dto
+
+    def build_plugin_dto(req: LoadPluginRequestDto):
         pi = registry.create(req.typ or "", req.name or "", req.config or "")
         if not pi:
             return PluginDto()
         tag_name = f"{(req.q.id if req.q else 0)}_{req.name}_{req.nr}"
-        plugin_dto = PluginDto(
+        return PluginDto(
             tagName=tag_name,
             imageUrl="",
             width=500,
             height=500,
             params={"serviceBase": pi.SERVICEPATH},
-            jsonData=encode_question_config(pi.client_config(req.config), pi.CONFIG_MODEL)
+            jsonData=encode_question_config(pi.client_config(req.config, req.q), pi.CONFIG_MODEL)
         )
-        log_dataset_transfer("/open loadplugindto response", question=req.q, plugin_dto=plugin_dto)
-        return plugin_dto
 
     @r.post("/renderlatex", response_model=PluginRenderDto)
     def render_latex(req: PluginRenderLatexRequestDto):
@@ -150,7 +147,7 @@ def mount_internal_open(router_prefix: str, registry, configurations, logger, lo
             return PluginRenderDto(source="")
         if req.tex:
             return PluginRenderDto(source="")
-        return PluginRenderDto(source=pi.get_html("", None, req.pluginDto))
+        return PluginRenderDto(source=pi.render_result(req))
 
     # Liefert die Informationen welche notwendig sind um einen Konfigurationsdialog zu starten<br>
     # Ist die configurationID gesetzt wird eine Konfiguration gestartet und damit auch die restlichen Endpoints für die Konfiguration aktiviert.
@@ -172,7 +169,7 @@ def mount_internal_open(router_prefix: str, registry, configurations, logger, lo
 
         cid = req.configurationID or ""
         if cid:
-            configurations.create_or_update_configuration_state(
+            state = configurations.create_or_update_configuration_state(
                 configuration_id=cid,
                 typ=req.typ or "",
                 name=req.name or "",
@@ -181,21 +178,9 @@ def mount_internal_open(router_prefix: str, registry, configurations, logger, lo
                 question_dto=None,
                 timeout=req.timeout or 300,
             )
+            return state.pluginConfigurationInfoDto
 
-        return PluginConfigurationInfoDto(
-            configurationID=cid,
-            configurationMode=pi.configurationMode,
-            useQuestion=True,
-            useVars=True,
-            useCVars=True,
-            useMaximaVars=True,
-            useMVars=True,
-            addDataSet=False,
-            calcMaxima=False,
-            externUrl=False,
-            javaScriptMethode=pi.CONFIG_JS,
-            configurationUrl="", # URL mode not implemented here
-        )
+        return pi.plugin_configuration_info(cid)
 
     @r.post("/setconfigurationdata", response_model=PluginConfigDto)
     def set_configuration_data(req: PluginSetConfigurationDataRequestDto):
@@ -218,7 +203,7 @@ def mount_internal_open(router_prefix: str, registry, configurations, logger, lo
             timeout=state.timeout,
         )
 
-        updated_state.pluginConfigDto.pluginDto = load_plugin_dto(
+        updated_state.pluginConfigDto.pluginDto = build_plugin_dto(
             LoadPluginRequestDto(
                 typ=updated_state.typ or "",
                 name=updated_state.name or "",
@@ -258,7 +243,7 @@ def mount_internal_open(router_prefix: str, registry, configurations, logger, lo
             return PluginDto()
 
         tag_name = f"{(effective_question.id if effective_question else 0)}_{effective_name}_{req.nr or 0}"
-        client_config = pi.client_config(effective_config)
+        client_config = pi.client_config(effective_config, effective_question)
         plugin_dto = PluginDto(
             tagName=tag_name,
             imageUrl="",
@@ -362,9 +347,10 @@ def create_app(
             install_dev_ui(
                 app, plugin.SERVICEPATH, plugin.RESOURCE_NAME, example=plugin.dev_example,
                 init_js=plugin.INIT_JS, config_js=plugin.CONFIG_JS, config_scripts=plugin.dev_config_scripts,
+                uses_jquery=plugin.dev_uses_jquery, student_hint=plugin.dev_student_hint,
             )
     for prefix in ("/open", f"{settings.service_path}/open"):
-        app.include_router(mount_internal_open(prefix, registry, configurations, logger, log_dataset_transfer))
+        app.include_router(mount_internal_open(prefix, registry, configurations, log_dataset_transfer))
 
     extern_router = APIRouter(prefix=settings.external_open)
 
@@ -394,7 +380,7 @@ def create_app(
         if not pi:
             return PluginDto()
         tag_name = f"{(req.q.id if req.q else 0)}_{req.name}_{req.nr}"
-        client_config = pi.client_config(req.config)
+        client_config = pi.client_config(req.config, req.q)
         return PluginDto(
             tagName=tag_name,
             imageUrl="",

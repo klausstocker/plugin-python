@@ -116,6 +116,16 @@ class TestEndpoints(unittest.TestCase):
         self.assertEqual(body["serviceName"], "PythonCppPlugin")
         self.assertEqual(body["author"], "Klaus Stocker")
 
+    def test_programming_plugins_keep_their_math_and_dialog_flags(self):
+        for typ in ("Python", "Cpp", "SQL"):
+            with self.subTest(typ=typ):
+                meta = self.client.post("/open/generalinfo", json=typ).json()
+                self.assertFalse(meta["math"])
+                self.assertTrue(meta["useMVars"])
+                info = self.client.post("/open/configurationinfo", json={"typ": typ}).json()
+                self.assertFalse(info["calcMaxima"])
+                self.assertTrue(info["useMVars"])
+
     def test_post_configurationinfo_returns_configuration_dto_shape(self):
         payload = {
             "typ": "PIG",

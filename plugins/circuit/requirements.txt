@@ -1,0 +1,6 @@
+fastapi==0.143.0
+uvicorn==0.54.0
+pydantic==2.14.0
+httpx2==2.13.1
+networkx==3.6.1
+tzdata==2026.5; sys_platform == "win32"

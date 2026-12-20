@@ -16,10 +16,13 @@ from core.static_resources import SHARED_SCRIPTS, shared_script_response
 def install_dev_ui(
     app: FastAPI, service_path: str, plugin: str, *,
     example: Callable[[], dict], init_js: str, config_js: str, config_scripts: tuple[str, ...],
+    uses_jquery: bool = True, student_hint: str | None = None,
 ) -> None:
     if os.getenv("PLUGIN_DEV_UI", "false").lower() != "true":
         return
 
+    jquery = '<script src="https://code.jquery.com/jquery-4.0.0.min.js"></script>' if uses_jquery else ""
+    hint = student_hint or "Edit the starter code and use the editor buttons. Reload this page to start a fresh preview."
     prefix = f"{service_path}/dev"
     resources = Path(os.getenv("RESOURCE_DIR", "/app/resources"))
     for script in SHARED_SCRIPTS:
@@ -30,7 +33,7 @@ def install_dev_ui(
     app.mount(f"{prefix}/resources", StaticFiles(directory=resources), name=f"{plugin}-dev-resources")
 
     @app.get(f"{prefix}/student", response_class=HTMLResponse, include_in_schema=False)
-    def student_preview() -> str:
+    def student_preview(readonly: bool = False) -> str:
         config = example()
         dto = json.dumps({
             "tagName": "dev_student", "serviceBase": service_path,
@@ -41,18 +44,18 @@ def install_dev_ui(
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{plugin} student preview — Example 1</title>
-<script src="https://code.jquery.com/jquery-4.0.0.min.js"></script>
+{jquery}
 <script src="{escape(prefix, quote=True)}/resources/plugins/plugintools.js"></script>
 <script src="{escape(prefix, quote=True)}/resources/plugins/editor-theme.js"></script>
 <script src="{escape(script_url, quote=True)}"></script>
 </head>
 <body>
 <h1>{plugin} student preview — Example 1</h1>
-<p>Edit the starter code and use the editor buttons. Reload this page to start a fresh preview.</p>
+<p>{escape("Read-only preview." if readonly else hint)}</p>
 <input type="hidden" class="dev_student_inp" value="">
 <div id="dev_student_div"></div>
 <script>
-{init_js}(JSON.stringify({dto}), true);
+{init_js}(JSON.stringify({dto}), {json.dumps(not readonly)});
 </script>
 </body></html>"""
 
@@ -69,7 +72,7 @@ def install_dev_ui(
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{plugin} plugin development dialog</title>
-<script src="https://code.jquery.com/jquery-4.0.0.min.js"></script>
+{jquery}
 <script src="{escape(prefix, quote=True)}/resources/plugins/plugintools.js"></script>
 <script src="{escape(prefix, quote=True)}/resources/plugins/editor-theme.js"></script>
 <script src="{escape(prefix, quote=True)}/resources/plugins/config-theme.js"></script>
