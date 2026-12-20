@@ -19,6 +19,7 @@ function configPluginPython(dtoString) {
         : (dto.pluginDto && dto.pluginDto.params && typeof dto.pluginDto.params === "object" ? dto.pluginDto.params : {});
     const jsonData = LeTToPluginClient.decodeJsonData(dto);
 
+    const {escapeHtml} = LeTToPluginClient;
     const configField = LeTToPluginClient.configField();
     const pluginTag = dto.tagName || "pluginpython";
     const serviceBase = LeTToPluginClient.serviceBase("/pluginpython", dto.pluginDto?.serviceBase, dto.serviceBase, dtoParams.serviceBase);
@@ -1042,149 +1043,7 @@ function configPluginPython(dtoString) {
     }
 
     function setupFileTab() {
-        const fileList = document.getElementById(ids.fileListId);
-        const fileUpload = document.getElementById(ids.fileUploadId);
-        let selectedFileName = "";
-
-        function getFileInfo(name) {
-            const value = state.files && state.files[name];
-            if (value && typeof value === "object") return value;
-            if (typeof value === "string") return { content: value, size: value.length };
-            return {};
-        }
-
-        function createUniqueDisplayName(preferredName) {
-            const cleanName = (preferredName || "uploaded-file").trim() || "uploaded-file";
-            if (!state.files || state.files[cleanName] == null) return cleanName;
-
-            const dotIndex = cleanName.lastIndexOf(".");
-            const hasExtension = dotIndex > 0;
-            const base = hasExtension ? cleanName.substring(0, dotIndex) : cleanName;
-            const extension = hasExtension ? cleanName.substring(dotIndex) : "";
-            let counter = 2;
-            let candidate = `${base}-${counter}${extension}`;
-            while (state.files[candidate] != null) {
-                counter += 1;
-                candidate = `${base}-${counter}${extension}`;
-            }
-            return candidate;
-        }
-
-        function renderFileList() {
-            const names = Object.keys(state.files || {}).sort();
-            if (!names.length) {
-                selectedFileName = "";
-                fileList.innerHTML = "<em>No files stored.</em>";
-                return;
-            }
-            if (selectedFileName && !state.files[selectedFileName]) {
-                selectedFileName = "";
-            }
-            fileList.innerHTML = names.map((name) => {
-                const info = getFileInfo(name);
-                const details = info.size != null ? ` <span class="file-size">(${escapeHtml(formatBytes(info.size))})</span>` : "";
-                const selectedClass = name === selectedFileName ? " selected" : "";
-                return `<div class="file-item${selectedClass}" data-file="${escapeHtmlAttr(name)}"><span>${escapeHtml(name)}</span>${details}</div>`;
-            }).join("");
-            fileList.querySelectorAll(".file-item").forEach((row) => {
-                row.addEventListener("click", () => {
-                    selectedFileName = row.getAttribute("data-file") || "";
-                    renderFileList();
-                });
-            });
-        }
-
-        document.querySelectorAll("[data-file-action]").forEach((btn) => {
-            btn.addEventListener("click", async () => {
-                const action = btn.getAttribute("data-file-action");
-                const name = selectedFileName;
-
-                if (action === "delete") {
-                    if (!name || !state.files[name]) return;
-                    const info = getFileInfo(name);
-                    if (info.storedName) {
-                        await requestFileDelete(info.storedName);
-                    }
-                    delete state.files[name];
-                    selectedFileName = "";
-                    renderFileList();
-                    saveConfig();
-                    return;
-                }
-
-                if (action === "download") {
-                    if (!name || state.files[name] == null) return;
-                    const info = getFileInfo(name);
-                    try {
-                        let blob;
-                        if (info.storedName) {
-                            const response = await fetch(`${serviceBase}/files/download/${encodeURIComponent(info.storedName)}`, {
-                                headers: await rest.authorization(),
-                                credentials: "include"
-                            });
-                            if (!response.ok) throw new Error(`File download failed (HTTP ${response.status})`);
-                            blob = await response.blob();
-                        } else {
-                            blob = new Blob([info.content || ""], { type: "text/plain" });
-                        }
-                        const url = URL.createObjectURL(blob);
-                        const a = document.createElement("a");
-                        a.href = url;
-                        a.download = name;
-                        a.click();
-                        setTimeout(() => URL.revokeObjectURL(url), 0);
-                    } catch (error) {
-                        document.getElementById(ids.outputId).textContent = "Error: " + error.message;
-                    }
-                    return;
-                }
-
-                if (action === "upload") {
-                    const file = fileUpload.files && fileUpload.files[0];
-                    if (!file) return;
-                    const uploaded = await requestFileUpload(file);
-                    const displayName = createUniqueDisplayName(uploaded.displayName || file.name);
-                    state.files[displayName] = { storedName: uploaded.storedName, size: uploaded.size };
-                    selectedFileName = displayName;
-                    fileUpload.value = "";
-                    renderFileList();
-                    saveConfig();
-                }
-            });
-        });
-
-        renderFileList();
-    }
-
-    async function requestFileUpload(file) {
-        const formData = new FormData();
-        formData.append("file", file);
-        const response = await fetch(serviceBase + "/files/upload", {
-            method: "POST",
-            headers: await rest.authorization(),
-            credentials: "include",
-            body: formData
-        });
-        if (!response.ok) throw new Error("File upload failed");
-        return await response.json();
-    }
-
-    async function requestFileDelete(storedName) {
-        const response = await fetch(serviceBase + "/files/delete", {
-            method: "POST",
-            headers: {"Content-Type": "application/json", ...await rest.authorization()},
-            credentials: "include",
-            body: JSON.stringify({ storedName: storedName })
-        });
-        if (!response.ok) throw new Error("File delete failed");
-        return await response.json();
-    }
-
-    function formatBytes(value) {
-        const bytes = Number(value || 0);
-        if (bytes < 1024) return `${bytes} B`;
-        if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
-        return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
+        LeTToPluginClient.setupFileTab({ids, state, serviceBase, rest, saveConfig});
     }
 
     async function setupBuildInfo() {
@@ -1573,7 +1432,7 @@ function configPluginPython(dtoString) {
         questionConfigDto.cpuTime = pluginConfig.cpuTime;
         questionConfigDto.datasetVariables = pluginConfig.datasetVariables;
 
-        configField.value = JSON.stringify(questionConfigDto);
+        LeTToPluginClient.writeConfigField(configField, questionConfigDto);
     }
 
     async function renderHelp() {
@@ -1652,20 +1511,5 @@ function configPluginPython(dtoString) {
             }
         }
         return String(value);
-    }
-
-    function escapeHtml(s) {
-        return String(s)
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;");
-    }
-
-    function escapeHtmlAttr(s) {
-        return String(s)
-            .replace(/&/g, "&amp;")
-            .replace(/"/g, "&quot;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;");
     }
 }

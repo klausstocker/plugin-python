@@ -336,45 +336,76 @@ test('SQL: only the latest dialog initializes after shared support finishes load
     assert.equal(fieldReads, 1);
 });
 
-test('Python: deleting the last upload frees its name and saves an empty file list', async () => {
-    const script = source('Python', 'ConfigScript');
-    const actions = {};
-    const buttons = ['upload', 'delete'].map(action => ({
-        getAttribute: () => action,
-        addEventListener: (_, handler) => { actions[action] = handler; }
-    }));
-    const list = {querySelectorAll: () => []};
-    const upload = {files: [{name: 'revision.txt'}]};
-    const configField = {value: '{}'};
-    const saved = () => JSON.parse(configField.value).files;
-    let uploads = 0;
-    const context = vm.createContext({
-        configField, state: {files: {}}, questionConfigDto: {}, datasetVariables: [],
-        ids: {fileListId: 'list', fileUploadId: 'upload'},
-        document: {getElementById: id => id === 'list' ? list : upload, querySelectorAll: () => buttons},
-        requestFileUpload: async () => ({storedName: 'file-' + ++uploads, size: 42}),
-        requestFileDelete: async name => assert.equal(name, 'file-1'),
-        escapeHtml: String, escapeHtmlAttr: String, formatBytes: String,
-        syncOptionsStateFromInputs() {}, getPreviewCode: () => '', getUnitCode: () => '',
-        parseCpuTimeValue: Number, parseWeightValue: Number
+for (const plugin of ['Python', 'Cpp']) {
+    test(plugin + ': deleting the last upload frees its name and saves an empty file list', async () => {
+        const script = source(plugin, 'ConfigScript');
+        const importButton = {getAttribute: () => 'upload'};
+        const deleteButton = {getAttribute: () => 'delete'};
+        const list = {querySelectorAll: () => []};
+        const upload = {files: [new File(['test content'], 'revision.txt')]};
+        const events = [];
+        const requests = [];
+        const configField = {
+            value: '{}',
+            dispatchEvent(event) {
+                events.push({type: event.type, bubbles: event.bubbles, files: saved()});
+            }
+        };
+        const saved = () => JSON.parse(configField.value).files;
+        let uploads = 0;
+        const context = vm.createContext({
+            configField, state: {files: {}}, questionConfigDto: {}, datasetVariables: [], Event,
+            serviceBase: '/plugin' + plugin.toLowerCase(), FormData,
+            rest: {authorization: async () => ({Authorization: 'Bearer test-token'})},
+            ids: {rootClass: 'config', fileListId: 'list', fileUploadId: 'upload'},
+            document: {
+                getElementById: id => id === 'list' ? list : upload,
+                querySelector: () => ({querySelectorAll: () => [importButton, deleteButton]})
+            },
+            fetch: async (url, options) => {
+                requests.push({url, options});
+                return {ok: true, json: async () => ({displayName: 'revision.txt', storedName: 'file-' + ++uploads, size: 42})};
+            },
+            syncOptionsStateFromInputs() {}, getPreviewCode: () => '', getUnitCode: () => '',
+            parseCpuTimeValue: Number, parseWeightValue: Number
+        });
+        vm.runInContext(readFileSync(path.join(__dirname, '..', 'core', 'resources', 'plugins', 'plugintools.js'), 'utf8'), context);
+        for (const [start, end] of [
+            ['function parseJsonObject(', 'function parseQuestionConfigDto('],
+            ['function setupFileTab(', 'async function setupBuildInfo('],
+            ['function buildQuestionConfigDtoPayload(', 'async function renderHelp(']
+        ]) vm.runInContext(script.slice(script.indexOf(start), script.indexOf(end)), context);
+        context.setupFileTab();
+        await importButton.onclick();
+        const previous = JSON.parse(configField.value);
+        events.length = 0;
+        await deleteButton.onclick();
+        assert.deepEqual(saved(), {});
+        assert.deepEqual(events, [
+            {type: 'input', bubbles: true, files: {}},
+            {type: 'change', bubbles: true, files: {}}
+        ]);
+        assert.deepEqual(Object.keys(context.buildQuestionConfigDtoPayload().files), []);
+        const reopened = context.parseConfig(configField.value, previous);
+        assert.deepEqual(Object.keys(reopened.files), []);
+        context.state.files = reopened.files;
+        context.setupFileTab();
+        await importButton.onclick();
+        assert.deepEqual(saved(), {'revision.txt': {storedName: 'file-2', size: 42}});
+        await importButton.onclick();
+        assert.deepEqual(Object.keys(saved()), ['revision.txt', 'revision-2.txt']);
+        await deleteButton.onclick();
+        assert.deepEqual(Object.keys(saved()), ['revision.txt']);
+        assert.equal(requests.length, 3);
+        for (const {url, options} of requests) {
+            assert.equal(url, '/plugin' + plugin.toLowerCase() + '/files/upload');
+            assert.equal(options.method, 'POST');
+            assert.equal(options.credentials, 'include');
+            assert.equal(options.headers.Authorization, 'Bearer test-token');
+            assert.equal(options.body.get('file').name, 'revision.txt');
+        }
     });
-    for (const [start, end] of [
-        ['function parseJsonObject(', 'function parseQuestionConfigDto('],
-        ['function setupFileTab(', 'async function requestFileUpload('],
-        ['function buildQuestionConfigDtoPayload(', 'async function renderHelp(']
-    ]) vm.runInContext(script.slice(script.indexOf(start), script.indexOf(end)), context);
-    context.setupFileTab();
-    await actions.upload();
-    const previous = JSON.parse(configField.value);
-    await actions.delete();
-    assert.deepEqual(saved(), {});
-    assert.deepEqual(Object.keys(context.buildQuestionConfigDtoPayload().files), []);
-    assert.deepEqual(Object.keys(context.parseConfig(configField.value, previous).files), []);
-    await actions.upload();
-    assert.deepEqual(saved(), {'revision.txt': {storedName: 'file-2', size: 42}});
-    await actions.upload();
-    assert.deepEqual(Object.keys(saved()), ['revision.txt', 'revision-2.txt']);
-});
+}
 
 for (const plugin of ['Python', 'Cpp']) {
     // Exercise the production async initializer in isolation from layout/network code.
