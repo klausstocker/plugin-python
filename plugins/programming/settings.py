@@ -31,4 +31,4 @@ CONF_JSLIBS = [
     "plugins/Python/PythonScript.js", "plugins/Python/PythonConfigScript.js",
 ]
 SERVICEPATH = os.getenv("SERVICEPATH", CONF_STANDARD_SERVICEPATH).rstrip("/")
-logger = configure_logging("plugin-python", "/log/pluginpython.log", "PluginPythonLogLevel")
+logger = configure_logging("plugin-python", None, "PluginPythonLogLevel")

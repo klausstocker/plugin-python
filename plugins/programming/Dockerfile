@@ -28,6 +28,8 @@ LABEL org.opencontainers.image.revision="${PLUGIN_BUILD_HASH}"
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    PLUGIN_FILE_STORAGE_DIR=/data/files \
+    HOME=/tmp \
     CPP_SERVICEPATH=/plugincpp \
     SERVICEPATH=/pluginpython \
     RESOURCE_DIR=/app/resources \
@@ -51,7 +53,10 @@ RUN --mount=type=bind,from=shared-package,target=/package \
 COPY --from=application / /
 RUN python scripts/build_examples_docs.py --output /app/resources/plugins/Python/examples.html && \
     python -c "from pathlib import Path; import re; h='${PLUGIN_BUILD_HASH}'; replacements={'resources/plugins/Python/PythonConfigScript.js':'PYTHON_CONFIG_SCRIPT_COMMIT_HASH','resources/plugins/Python/PythonScript.js':'PYTHON_SCRIPT_COMMIT_HASH','resources/plugins/Cpp/CppConfigScript.js':'CPP_CONFIG_SCRIPT_COMMIT_HASH','resources/plugins/Cpp/CppScript.js':'CPP_SCRIPT_COMMIT_HASH'}; [Path(path).write_text(re.sub(r'const ' + const + r' = \"[^\"]*\";', 'const ' + const + ' = \"' + h + '\";', Path(path).read_text())) for path, const in replacements.items()]" && \
-    dos2unix /scripts/*.sh && chmod 755 /scripts/*.sh && mkdir -p /log
+    dos2unix /scripts/*.sh && chmod 755 /scripts/*.sh && \
+    install -d -o 10001 -g 10001 -m 0700 /data/files
+
+USER 10001:10001
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=90s --retries=3 CMD bash /scripts/healthcheck.sh
 

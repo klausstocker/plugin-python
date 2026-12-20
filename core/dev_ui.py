@@ -16,6 +16,7 @@ from core.static_resources import SHARED_SCRIPTS, shared_script_response
 def install_dev_ui(
     app: FastAPI, service_path: str, plugin: str, *,
     example: Callable[[], dict], init_js: str, config_js: str, config_scripts: tuple[str, ...],
+    teacher_params: Callable[[str], dict] | None = None,
     uses_jquery: bool = True, student_hint: str | None = None,
 ) -> None:
     if os.getenv("PLUGIN_DEV_UI", "false").lower() != "true":
@@ -67,7 +68,10 @@ def install_dev_ui(
             for script in config_scripts
         )
         # JSON encoding also keeps custom service paths safe in the inline script.
-        dto = json.dumps({"tagName": "dev", "serviceBase": service_path}).replace("<", "\\u003c")
+        config = {"tagName": "dev", "serviceBase": service_path}
+        if teacher_params:
+            config["params"] = teacher_params(plugin)
+        dto = json.dumps(config).replace("<", "\\u003c")
         return f"""<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">

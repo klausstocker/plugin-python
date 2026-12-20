@@ -2,6 +2,7 @@
 
 import os
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 
 @dataclass(frozen=True)
@@ -36,13 +37,16 @@ class ServiceSettings:
             "letto_plugin_uri_intern",
             os.getenv("LETTO_PLUGIN_URI_INTERN", f"http://{network_address}.nw-letto:8080"),
         )
-        external_uri = os.getenv("letto_plugin_uri_extern", os.getenv("LETTO_PLUGIN_URI_EXTERN", ""))
+        service_path = service_path.rstrip("/")
+        external_uri = os.getenv("letto_plugin_uri_extern", os.getenv("LETTO_PLUGIN_URI_EXTERN", "")).rstrip("/")
+        if external_uri and not urlsplit(external_uri).path:
+            external_uri += service_path
         return cls(
             name=name,
             version=version,
             author=author,
             license=license,
-            service_path=service_path.rstrip("/"),
+            service_path=service_path,
             setup_uri=setup_uri,
             setup_password=setup_password,
             internal_uri=internal_uri,
@@ -57,3 +61,7 @@ class ServiceSettings:
     @property
     def external_open(self) -> str:
         return f"{self.service_path}/api/open"
+
+    @property
+    def external_open_url(self) -> str:
+        return f"{self.external_uri or self.service_path}/api/open"

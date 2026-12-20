@@ -9,7 +9,17 @@ name: python-cpp-plugin
 
 services:
   pythoncppplugin:
-    image: "klausstocker/python-cpp-plugin:${PLUGIN_IMAGE_TAG:-latest}"
+    image: &plugin-image "klausstocker/python-cpp-plugin:${PLUGIN_IMAGE_TAG:-latest}"
+    depends_on:
+      upload-init:
+        condition: service_completed_successfully
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777
     restart: always
     networks:
       - nw-letto
@@ -25,10 +35,8 @@ services:
       options:
         max-size: "2m"
         max-file: "3"
-    volumes:
-      - ${VOLUME_LOG:-/opt/letto/docker/storage/log}/pluginpython:/log
-      - ${VOLUME_IMAGES:-/opt/letto/docker/storage/images}:/opt/letto/images
-      - ${VOLUME_PLUGINS:-/opt/letto/docker/storage/plugins}:/opt/letto/plugins
+    volumes: &upload-mount
+      - ${VOLUME_IMAGES:-/opt/letto/docker/storage/images}/pluginpython/files:/data/files
     ports:
       - "8209:8080"
       - "5209:5080"
@@ -45,11 +53,29 @@ services:
       letto_setup_uri: ${LETTO_SETUP_URI:-http://letto-setup.nw-letto:8096}
       letto_plugin_uri_intern: ${LETTO_PLUGIN_URI_INTERN:-http://PythonCppPlugin.nw-letto:8080}
       letto_plugin_uri_extern: ${LETTO_PLUGIN_URI_EXTERN:-https://${SERVER_NAME}/pluginpython}
-      letto_pathImages: /opt/letto/images
-      letto_pathPlugins: /opt/letto/plugins
+      PLUGIN_FILE_STORAGE_DIR: /data/files
       PluginPythonLogLevel: ${PLUGIN_PYTHON_LOG_LEVEL:-INFO}
       PLUGIN_DEV_UI: ${PLUGIN_DEV_UI:-false}
       PLUGIN_REGISTER_ON_READY: ${PLUGIN_REGISTER_ON_READY:-true}
+
+  # Only the upload directory itself needs new permissions, never its contents.
+  upload-init:
+    image: *plugin-image
+    user: "0:0"
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, FOWNER]
+    security_opt:
+      - no-new-privileges:true
+    volumes: *upload-mount
+    healthcheck:
+      disable: true
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        chown 10001:10001 /data/files
+        chmod 0700 /data/files
 
   jobe:
     image: "klausstocker/python-cpp-plugin-jobe:${PLUGIN_IMAGE_TAG:-latest}"

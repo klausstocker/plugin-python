@@ -793,7 +793,7 @@ var LeTToCircuit = (() => {
             tools.append(logo, rotate, mirror, remove, undo, redo, cancel);
             if (resetDiagram) {
                 const reset = toolButton("Zurücksetzen", "Auf die Startschaltung der Lehrkraft zurücksetzen",
-                    "M3 4V10H9 M3 10A9 9 0 1 1 4 17 M12 7V12L15 14", () => {
+                    LeTToPluginClient.resetIconPath, () => {
                         cancelSelection();
                         const changed = change(() => { diagram = resetDiagram(); });
                         status.textContent = changed

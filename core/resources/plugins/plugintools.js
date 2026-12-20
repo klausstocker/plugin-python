@@ -382,6 +382,12 @@ function lettoOnUmgebung(callback) {
 
 // Shared client functions for the LeTTo programming editors.
 var LeTToPluginClient = (() => {
+    const resetIconPath = "M3 4V10H9 M3 10A9 9 0 1 1 4 17 M12 7V12L15 14";
+    const resetIcon = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"
+        fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+        stroke-linejoin="round" pointer-events="none" style="vertical-align:middle">
+        <path d="${resetIconPath}"/>
+    </svg>`;
     const EXECUTION_ERROR = "Die Ausführung ist derzeit nicht möglich. Bitte später erneut versuchen.";
 
     function decodeJsonData(dto) {
@@ -545,6 +551,6 @@ var LeTToPluginClient = (() => {
         return data;
     }
 
-    return {decodeJsonData, serviceBase, namedDatasetVariables, parseJsonValue, datasetValue,
+    return {resetIconPath, resetIcon, decodeJsonData, serviceBase, namedDatasetVariables, parseJsonValue, datasetValue,
         datasetTextUnit, datasetUnitFromZe, configField, bindAnswer, createRestClient};
 })();

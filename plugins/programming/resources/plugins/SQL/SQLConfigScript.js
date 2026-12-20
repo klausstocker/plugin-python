@@ -42,7 +42,7 @@ async function configPluginSQL(dtoString) {
     const datasetVariables = SQLPluginUI.datasetVariables(dto.params, dto.pluginDto?.params, dto.q, dto,
         jsonData.q, jsonData, dto.questionConfigDto, config);
     const service = SQLPluginUI.base(dto);
-    const {postJson: request} = LeTToPluginClient.createRestClient(service, {teacherSecret: SQL_CONFIG_TEACHER_SECRET});
+    const {postJson: request} = LeTToPluginClient.createRestClient(service, {teacherSecret: dto.params?.teacherSecret || ""});
     const root = document.createElement('div');
     root.className = 'sql-plugin sql-config';
     root.innerHTML = `<div class="sql-config-main"><div class="sql-editor-tabs" role="tablist" aria-label="Question code">

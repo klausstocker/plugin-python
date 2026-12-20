@@ -22,7 +22,7 @@ function configPluginPython(dtoString) {
     const configField = LeTToPluginClient.configField();
     const pluginTag = dto.tagName || "pluginpython";
     const serviceBase = LeTToPluginClient.serviceBase("/pluginpython", dto.pluginDto?.serviceBase, dto.serviceBase, dtoParams.serviceBase);
-    const rest = LeTToPluginClient.createRestClient(serviceBase, {teacherSecret: PYTHON_CONFIG_TEACHER_SECRET});
+    const rest = LeTToPluginClient.createRestClient(serviceBase, {teacherSecret: dto.params?.teacherSecret || ""});
 
     const ids = {
         rootClass: "pluginPythonConfigForm",
@@ -179,28 +179,11 @@ function configPluginPython(dtoString) {
         }
     }
 
-    function extractFilesFromConfigValue(rawValue) {
-        const parsed = parseJsonObject(rawValue);
-        if (!parsed) return {};
-        if (parsed.files && typeof parsed.files === "object") return parsed.files;
-        return {};
-    }
-
-    function currentStoredFiles() {
-        if (state.files && Object.keys(state.files).length) return state.files;
-        const savedFiles = configField ? extractFilesFromConfigValue(configField.value) : {};
-        if (Object.keys(savedFiles).length) {
-            state.files = savedFiles;
-            return state.files;
-        }
-        return state.files || {};
-    }
-
     function parseConfig(rawValue, fallbackData) {
         const defaults = {
             indication: fallbackData && typeof fallbackData.indication === "string" ? fallbackData.indication : "# Template code\n",
             validation: fallbackData && typeof fallbackData.validation === "string" ? fallbackData.validation : "# Unit test code\n",
-            files: (fallbackData && fallbackData.files) || extractFilesFromConfigValue(rawValue) || {},
+            files: fallbackData?.files || {},
             evalConfig: {
                 runAtTest: fallbackData && fallbackData.evalConfig ? !!fallbackData.evalConfig.runAtTest : true,
                 lintAtTest: fallbackData && fallbackData.evalConfig ? !!fallbackData.evalConfig.lintAtTest : true
@@ -248,16 +231,8 @@ function configPluginPython(dtoString) {
             ? { ...sourceDto.questionConfigDto }
             : {};
 
-        if (!rawValue) return fallback;
-
-        try {
-            const parsed = JSON.parse(rawValue);
-            if (parsed && typeof parsed === "object") {
-                return { ...fallback, ...parsed };
-            }
-        } catch (e) {}
-
-        return fallback;
+        const parsed = parseJsonObject(rawValue);
+        return parsed ? { ...fallback, ...parsed } : fallback;
     }
 
     function drawForm() {
@@ -1564,7 +1539,7 @@ function configPluginPython(dtoString) {
             linterConfig: state.linterConfig || "",
             linterWeight: Number(state.linterWeight || 0.0),
             cpuTime: parseCpuTimeValue(state.cpuTime),
-            files: currentStoredFiles()
+            files: state.files
         };
         if (includeDataset) {
             payload.datasetVariables = datasetVariables;
@@ -1579,7 +1554,7 @@ function configPluginPython(dtoString) {
         const pluginConfig = {
             indication: getPreviewCode(),
             validation: getUnitCode(),
-            files: currentStoredFiles(),
+            files: state.files,
             evalConfig: state.evalConfig || {},
             formatterConfig: state.formatterConfig,
             linterConfig: state.linterConfig || "",

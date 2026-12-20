@@ -166,8 +166,9 @@ docker compose -p letto-plugin-python --env-file .env.docker-local -f yml/docker
 This stops the previous containers without deleting their persistent volumes.
 Compose now uses project `python-cpp-plugin`, service `pythoncppplugin`, and
 containers `PythonCppPlugin` and `PythonCppPlugin-jobe`. Jobe retains its network
-alias `jobe`. Existing file-storage and log-volume paths are retained. The proxy
-configuration includes all three URL prefixes. Compose uses locally built `latest`
+alias `jobe`. Uploads stay in `pluginpython/files` under `VOLUME_IMAGES`.
+Compose sets the upload directory permissions automatically before starting the plugin.
+The proxy configuration includes all three URL prefixes. Compose uses locally built `latest`
 images by default; set `PLUGIN_IMAGE_TAG` to deploy another published tag.
 
 ## Standalone development dialog
@@ -254,9 +255,8 @@ Public plugin resources are served through FastAPI StaticFiles at `/pluginpython
 (also `/static/` without the proxy prefix). Examples and the helpers download use
 `/pluginpython/static/examples.html` and `/pluginpython/static/helpers.py` in both
 development and production. Configuration help loads logos from the same static
-mount and does not require LeTTo resources. The short overview still uses
-`/images/plugins/Python/` from the synchronized resources directory. The dialog
-resolves these links using its `serviceBase`; no Letto `/images/` mount is required.
+mount and does not require LeTTo resources. The short overview also loads logos from
+`/pluginpython/static/`.
 
 ## Teaching examples
 
@@ -435,7 +435,9 @@ the same LeTTo `.env` with `TIMEZONE`, `SERVICE_USER_PASSWORD`, `LETTO_SETUP_URI
 
 Use `CIRCUIT_IMAGE_TAG` to deploy the Circuit image independently. Set
 `CIRCUIT_URI_INTERN` or `CIRCUIT_URI_EXTERN` when Circuit needs a custom
-service address. The default public origin comes from `SERVER_NAME`.
+service address. The default external base URL is `https://${SERVER_NAME}/plugincircuit`
+(with `localhost` as the fallback host). Set `CIRCUIT_URI_EXTERN` to the full
+public plugin base URL when overriding it.
 The default internal URL is `http://CircuitPlugin.nw-letto:8080/open`.
 Keep the internal `/open` interface on the trusted LeTTo network. Setup
 registers Circuit as an internal service. The browser-facing
@@ -545,8 +547,8 @@ inside its virtual disk may not immediately reduce the disk file's host size.
 
 Die folgenden Befehle sind für **PowerShell** und setzen Docker Desktop im
 Linux-Container-Modus voraus. Sie laden die veröffentlichten Images herunter,
-erstellen die für Compose benötigten lokalen Verzeichnisse und das externe
-Netzwerk und starten beide Container.
+richten das externe Netzwerk ein und starten beide Container. Die Uploads
+liegen lokal unter `.docker-test/images/pluginpython/files`.
 
 ```powershell
 cd C:\Pfad\zu\plugin-python
@@ -557,18 +559,12 @@ docker compose version
 docker pull klausstocker/python-cpp-plugin:latest
 docker pull klausstocker/python-cpp-plugin-jobe:latest
 
-New-Item -ItemType Directory -Force .docker-test\log | Out-Null
-New-Item -ItemType Directory -Force .docker-test\images | Out-Null
-New-Item -ItemType Directory -Force .docker-test\plugins | Out-Null
-
 @"
 SERVER_NAME=localhost
 SERVICE_USER_PASSWORD=test-user-password
 LETTO_SETUP_URI=http://localhost:8096
 LETTO_PLUGIN_URI_EXTERN=http://localhost:8209/pluginpython
-VOLUME_LOG=./.docker-test/log
-VOLUME_IMAGES=./.docker-test/images
-VOLUME_PLUGINS=./.docker-test/plugins
+VOLUME_IMAGES=../.docker-test/images
 "@ | Set-Content -Encoding ascii .env.docker-local
 
 docker network inspect nw-letto *> $null
@@ -606,7 +602,6 @@ Aufräumen nach dem Test:
 docker compose --env-file .env.docker-local -f yml/docker-service-pluginpythoncpp.yml down
 docker network rm nw-letto
 Remove-Item .env.docker-local -ErrorAction SilentlyContinue
-Remove-Item .docker-test -Recurse -Force -ErrorAction SilentlyContinue
 ```
 
 `docker network rm nw-letto` darf ausgelassen werden, wenn andere lokale
@@ -624,9 +619,6 @@ benötigten Verzeichnisse anlegen:
 
 ```bash
 install -d /opt/letto/docker/compose/letto
-install -d /opt/letto/docker/storage/log/pluginpython
-install -d /opt/letto/docker/storage/images
-install -d /opt/letto/docker/storage/plugins
 cp yml/docker-service-pluginpythoncpp.yml /opt/letto/docker/compose/letto/
 cd /opt/letto/docker/compose/letto
 ```
@@ -644,17 +636,74 @@ EOF
 chmod 600 .env
 ```
 
-Das in der Compose-Datei als extern deklarierte Netzwerk muss bereits
-existieren. Anschließend die Konfiguration prüfen, beide Images herunterladen
-und beide Container starten:
+### Upload-Verzeichnis und Start über LeTTo
+
+Beim Start mit `docker compose up` richtet der kurzlebige Dienst `upload-init`
+die Rechte für `/opt/letto/docker/storage/images/pluginpython/files` ein.
+Wenn `VOLUME_IMAGES` gesetzt ist, liegt das Verzeichnis entsprechend unter
+`$VOLUME_IMAGES/pluginpython/files`. Beide Dienste binden nur diesen Ordner
+unter `/data/files` ein.
+
+Für eine bestehende Installation die aktualisierte Compose-Datei in LeTTo
+übernehmen und das Compose-Projekt mit `up -d` starten. Ein alleiniger Neustart
+des vorhandenen Containers führt die Einrichtung nicht aus.
+
+`upload-init` verwendet das Plugin-Image ohne Netzwerk und setzt als root
+mit den Rechten `CHOWN` und `FOWNER` ausschließlich den Ordner auf
+`10001:10001` und Modus `0700`. Vorhandene Dateien bleiben unverändert und
+müssen für UID 10001 lesbar sein. Der Plugin-Dienst startet erst nach
+erfolgreicher Einrichtung. `Exited (0)` ist für `upload-init` der normale
+Endzustand. Bei Fehlern hilft `docker compose -f docker-service-pluginpythoncpp.yml logs upload-init`.
 
 ```bash
 docker network inspect nw-letto >/dev/null 2>&1 || docker network create nw-letto
+docker compose -f docker-service-pluginpythoncpp.yml config --quiet
+docker compose -f docker-service-pluginpythoncpp.yml pull
+```
 
-docker compose --env-file .env -f docker-service-pluginpythoncpp.yml config
-docker compose --env-file .env -f docker-service-pluginpythoncpp.yml config --images
-docker compose --env-file .env -f docker-service-pluginpythoncpp.yml pull
-docker compose --env-file .env -f docker-service-pluginpythoncpp.yml up -d --no-build
+### Nur bei zwischenzeitlicher Nutzung von `plugin-files`
+
+Wer immer das bisherige Serververzeichnis verwendet hat, kann direkt zum
+Start springen. Andernfalls vor dem Neuerstellen des Containers die Uploads
+aus dem Docker-Volume übernehmen. Den Namen am bisherigen Container prüfen.
+Wenn der erste Befehl keinen Volume-Namen liefert, zuerst den Speicherort klären.
+
+```bash
+docker inspect PythonCppPlugin --format '{{range .Mounts}}{{if eq .Destination "/data/files"}}{{.Name}}{{end}}{{end}}'
+```
+
+Den ermittelten Namen einsetzen. Die Kopie lässt das Volume unverändert,
+überspringt identische Dateien und bricht bei Namenskonflikten ab. In diesem
+Fall den Konflikt vor dem Start klären.
+
+```bash
+volume=python-cpp-plugin_plugin-files
+docker volume inspect "$volume" >/dev/null &&
+docker compose -f docker-service-pluginpythoncpp.yml stop pythoncppplugin &&
+docker compose -f docker-service-pluginpythoncpp.yml run --rm --no-deps upload-init &&
+docker compose -f docker-service-pluginpythoncpp.yml run --rm --no-deps -T \
+  --volume "$volume:/legacy:ro" --entrypoint python pythoncppplugin - <<'PY'
+from pathlib import Path
+import re
+from filecmp import cmp
+from shutil import copyfileobj
+for src in Path('/legacy').iterdir():
+    if not re.fullmatch(r'[A-Fa-f0-9]{32}(?:_[A-Za-z0-9._-]+)?', src.name):
+        continue
+    if src.is_symlink() or not src.is_file():
+        continue
+    dst = Path('/data/files') / src.name
+    if dst.exists() and cmp(src, dst, shallow=False):
+        continue
+    with src.open('rb') as source, dst.open('xb') as target:
+        copyfileobj(source, target)
+PY
+```
+
+### Beide Dienste starten
+
+```bash
+docker compose -f docker-service-pluginpythoncpp.yml up -d
 ```
 
 Status, verwendete Images und Logs prüfen:
@@ -741,10 +790,13 @@ Sind die Docker-Hub-Repositories nicht öffentlich, muss vor `pull` einmal
   * falls nginx die Datei ausdrücklich per include lädt, ändere den Dateinamen dort ebenfalls; bei einem *.conf-Include ist keine Änderung nötig
   * prüfe vor dem Reload: docker exec letto-proxy nginx -t
   * restarte den Proxy (docker restart letto-proxy)
-* Ressourcen-Synchronisierung:
-  * Beim Start kopiert der Service automatisch `RESOURCE_DIR/plugins` in die gesetzten Zielpfade:
-    * `${letto_pathPlugins}` (z. B. `/opt/letto/plugins`)
-    * `${letto_pathImages}/plugins` (z. B. `/opt/letto/images/plugins`)
+* Der Plugin-Dienst läuft mit UID/GID `10001:10001` und schreibgeschütztem
+  Root-Dateisystem. Uploads unter `/data/files` liegen auf dem Host in
+  `pluginpython/files` unterhalb von `VOLUME_IMAGES`.
+  Für temporäre Dateien steht ein 64-MiB-tmpfs unter `/tmp` bereit.
+  Statische Ressourcen liefert der Dienst direkt aus dem Image aus.
+  Logs sind mit `docker compose -f docker-service-pluginpythoncpp.yml logs pythoncppplugin` abrufbar.
+  Diese Einstellungen gelten nur für das Plugin. Jobe läuft separat.
 
 ## Tests ausfuehren
 
@@ -1023,36 +1075,21 @@ C++-Exceptions. Normale fehlgeschlagene Assertions bleiben bewertete Ergebnisse.
 
 Der Konfigurationsdialog fordert seinen Lehrertoken selbst beim Backend an:
 
-- In `PythonConfigScript.js`, `CppConfigScript.js` und `SQLConfigScript.js` steht
-  jeweils die Konstante `PYTHON_CONFIG_TEACHER_SECRET`, `CPP_CONFIG_TEACHER_SECRET`
-  bzw. `SQL_CONFIG_TEACHER_SECRET`. Im Repository/Image steht dort nur der
-  Platzhalter `__GENERATE_AT_STARTUP__`. Beim Start der Anwendung im Container
-  werden drei neue zufällige Secrets erzeugt und in diese Scripts geschrieben,
-  bevor Ressourcen in die Webserver-Volumes kopiert werden und die Registrierung
-  bei LeTTo startet. Auch ein Neustart desselben Containers rotiert die Secrets;
-  ein Neubau des Images ist dafür nicht notwendig. Der Platzhalter selbst wird
-  nie als gültiges Secret akzeptiert.
-- Die Config-Scripts senden das Secret per `POST /exectoken` im JSON-Feld `secret`.
-  Das Backend liest die akzeptierten Secrets aus denselben ausgelieferten Dateien
-  unter `RESOURCE_DIR/plugins/` und gibt bei passendem, nicht leerem Secret einen
-  separaten Lehrertoken aus. Ein fehlendes, leeres oder falsches Secret ergibt
-  einen Schülertoken. `GET /exectoken` gibt immer einen Schülertoken aus.
-- Danach senden beide Dialogtypen ihren Token als `Authorization: Bearer ...`.
-  Das Backend erkennt daran die Ausgabeart. Der Lehrertoken ist kein zweiter
-  Zusatzheader und wird weder in Aufgaben-DTOs noch in URLs gespeichert.
-  Beide Token werden zusätzlich bei jedem Prozessstart neu erzeugt.
-- Die Schülerscripts enthalten kein Config-Secret. Soll ein Config-Script ebenfalls
-  Schülerausgaben erhalten, seine Secret-Konstante auf `""` setzen: explizit leere
-  Werte bleiben beim Start leer. Zum erneuten Aktivieren den Platzhalter eintragen.
-  Nach jedem Containerneustart den Dialog neu laden (gegebenenfalls mit Strg+F5),
-  da bereits geöffnete Dialoge noch alte Secrets und Token verwenden.
-  Eine Rollenverwaltung oder besondere Headerbehandlung in LeTTo/Proxy entfällt.
+- Der Plugin-Prozess erzeugt beim Start je ein zufälliges Secret für Python,
+  C++ und SQL im Arbeitsspeicher. Die Konstante `*_CONFIG_TEACHER_SECRET`
+  im jeweiligen Config-Script aktiviert die Erzeugung mit dem Platzhalter
+  `__GENERATE_AT_STARTUP__`. Ein leerer String deaktiviert sie.
+- Der Lehrerdialog erhält das Secret in `PluginConfigDto.params.teacherSecret`
+  und sendet es per `POST /exectoken` im JSON-Feld `secret`. Das statische
+  JavaScript und das Schüler-DTO enthalten kein Secret. Fehlende oder ungültige
+  Secrets und `GET /exectoken` ergeben einen Schülertoken.
+- Beide Dialoge senden ihren Token als `Authorization: Bearer ...`. Nach einem
+  Neustart die Dialoge neu laden. Bewertungs-DTOs enthalten nur öffentliches Feedback.
 
-**Grenze dieses Verfahrens:** Das Secret steht im ausgelieferten JavaScript und
-kann dort gelesen und zur Anforderung eines Lehrertokens verwendet werden.
-Es trennt die regulären Dialogaufrufe, ist aber keine sichere Zugangskontrolle
-gegen gezielte Anfragen. Bewertungs-DTOs enthalten unabhängig vom verwendeten
-Token immer nur öffentliches Feedback.
+**Zugriffsschutz** hängt vom Zugriff auf die Konfigurationsendpunkte ab.
+Wer den Lehrerdialog über die interne API abrufen kann, kann auch einen
+Lehrertoken anfordern. Den Zugriff auf interne Endpunkte auf vertrauenswürdige
+Dienste beschränken und `PLUGIN_DEV_UI` in Produktion deaktiviert lassen.
 
 Plugin- und Jobe-Image müssen neu gebaut und die Container neu erstellt werden:
 Der C/C++-Compilerwrapper übermittelt jetzt den fehlgeschlagenen Kompilierungsschritt.

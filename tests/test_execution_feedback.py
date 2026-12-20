@@ -28,18 +28,10 @@ class Checker(unittest.TestCase):
 
 
 class TestConfigSecrets(unittest.TestCase):
-    def test_backend_reads_config_script_secrets_and_ignores_empty_or_commented_values(self):
-        from app.execution_feedback import configured_teacher_secrets
-        with tempfile.TemporaryDirectory() as directory:
-            for plugin, declaration in (
-                    ('Python', 'const PYTHON_CONFIG_TEACHER_SECRET = "example-teacher-secret";'),
-                    ('Cpp', 'const CPP_CONFIG_TEACHER_SECRET = "";'),
-                    ('SQL', '// const SQL_CONFIG_TEACHER_SECRET = "disabled";')):
-                path = Path(directory) / 'plugins' / plugin / (plugin + 'ConfigScript.js')
-                path.parent.mkdir(parents=True)
-                path.write_text(declaration, encoding='utf-8')
-            with patch.dict(os.environ, {'RESOURCE_DIR': directory}):
-                self.assertEqual(configured_teacher_secrets(), ['example-teacher-secret'])
+    def setUp(self):
+        secrets = patch('app.execution_feedback._teacher_secrets', {})
+        secrets.start()
+        self.addCleanup(secrets.stop)
 
     def test_shipped_scripts_can_request_teacher_tokens(self):
         from app.execution_feedback import configured_teacher_secrets, initialize_teacher_secrets
@@ -64,7 +56,7 @@ class TestConfigSecrets(unittest.TestCase):
                     self.assertNotEqual(token, common.get_exec_token())
                     self.assertEqual(client.get('/' + prefix + '/exectoken', params={'secret': secret}).json()['token'], common.get_exec_token())
 
-    def test_startup_rotates_before_exporting_and_serving_scripts_and_preserves_empty_secret(self):
+    def test_startup_rotates_in_memory_and_preserves_empty_secret(self):
         from app.execution_feedback import configured_teacher_secrets, accepts_teacher_secret
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -84,7 +76,19 @@ class TestConfigSecrets(unittest.TestCase):
                     self.assertNotIn('__GENERATE_AT_STARTUP__', first)
                     served = client.get('/pluginpython/static/PythonConfigScript.js')
                     self.assertEqual(served.status_code, 200)
-                    self.assertIn(first[0], served.text)
+                    self.assertNotIn(first[0], served.text)
+                    self.assertIn('__GENERATE_AT_STARTUP__', served.text)
+                    for name, expected in zip(('Python', 'Cpp', 'SQL'), (first[0], '', first[1])):
+                        req = {'typ': name, 'name': 'Plugin1', 'configurationID': 'dialog-' + name}
+                        client.post('/open/configurationinfo', json=req).raise_for_status()
+                        config = client.post('/open/setconfigurationdata', json=req).json()
+                        self.assertEqual(config['params']['teacherSecret'], expected)
+                        self.assertNotIn('teacherSecret', config['pluginDto']['params'])
+                        preview = client.post('/open/loadplugindto', json=req).json()
+                        self.assertNotIn('teacherSecret', preview['params'])
+                        if expected:
+                            self.assertNotIn(expected, client.post('/open/generalinfo', json=name).text)
+                            self.assertNotIn(expected, str(preview))
                     self.assertIn('Grüße', served.text)
                     for target in (root / 'export', root / 'images' / 'plugins'):
                         self.assertEqual((target / 'Python/PythonConfigScript.js').read_bytes(), served.content)
@@ -96,7 +100,7 @@ class TestConfigSecrets(unittest.TestCase):
                     self.assertTrue(all(accepts_teacher_secret(value) for value in second))
                     self.assertIn('= "";', (root / 'plugins/Cpp/CppConfigScript.js').read_text(encoding='utf-8'))
 
-    def test_invalid_startup_template_fails_before_replacing_other_scripts(self):
+    def test_invalid_template_preserves_previous_secrets_and_scripts(self):
         from app.execution_feedback import initialize_teacher_secrets
         with tempfile.TemporaryDirectory() as directory:
             paths = []
@@ -107,9 +111,12 @@ class TestConfigSecrets(unittest.TestCase):
                 paths.append(path)
             paths[-1].write_text('// missing declaration', encoding='utf-8')
             before = [path.read_bytes() for path in paths]
+            from app.execution_feedback import _teacher_secrets, configured_teacher_secrets
+            _teacher_secrets['Python'] = 'previous'
             with patch.dict(os.environ, {'RESOURCE_DIR': directory}), self.assertRaises(RuntimeError):
                 initialize_teacher_secrets()
             self.assertEqual([path.read_bytes() for path in paths], before)
+            self.assertEqual(configured_teacher_secrets(), ['previous'])
 
 
 class TestPythonFeedback(unittest.TestCase):

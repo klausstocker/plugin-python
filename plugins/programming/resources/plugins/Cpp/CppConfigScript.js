@@ -23,7 +23,7 @@ function configPluginCpp(dtoString) {
     const configField = LeTToPluginClient.configField();
     const pluginTag = dto.tagName || "plugincpp";
     const serviceBase = LeTToPluginClient.serviceBase("/plugincpp", dto.pluginDto?.serviceBase, dto.serviceBase, dtoParams.serviceBase);
-    const rest = LeTToPluginClient.createRestClient(serviceBase, {teacherSecret: CPP_CONFIG_TEACHER_SECRET});
+    const rest = LeTToPluginClient.createRestClient(serviceBase, {teacherSecret: dto.params?.teacherSecret || ""});
 
     const ids = {
         rootClass: "pluginCppConfigForm",

@@ -4,7 +4,7 @@ import json
 from typing import Any, Optional
 from plugins.programming.code_execution_endpoints import router as code_execution_router
 from core.dto import CalcErgebnisDto, PluginConfigDto, PluginDto, PluginQuestionDto, VarDto, VarHashDto
-from plugins.programming.execution_feedback import initialize_teacher_secrets
+from plugins.programming.execution_feedback import initialize_teacher_secrets, teacher_params
 from core.api import create_app
 from core.logging import TRACE_LOG_LEVEL
 from core.registry import encode_question_config
@@ -123,6 +123,7 @@ def create_programming_app():
         logger=logger,
         routers=[code_execution_router, cpp_execution_router, sql_execution_router],
         on_startup=initialize_teacher_secrets,
+        teacher_params=teacher_params,
         add_question_params=add_question_params,
         log_dataset_transfer=log_dataset_transfer,
     )

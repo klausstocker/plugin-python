@@ -32,7 +32,7 @@ services:
       letto_user_user_password: ${SERVICE_USER_PASSWORD:-}
       letto_setup_uri: ${LETTO_SETUP_URI:-http://letto-setup.nw-letto:8096}
       letto_plugin_uri_intern: ${CIRCUIT_URI_INTERN:-http://CircuitPlugin.nw-letto:8080}
-      letto_plugin_uri_extern: ${CIRCUIT_URI_EXTERN:-https://${SERVER_NAME:-localhost}}
+      letto_plugin_uri_extern: ${CIRCUIT_URI_EXTERN:-https://${SERVER_NAME:-localhost}/plugincircuit}
       PLUGIN_DEV_UI: ${CIRCUIT_DEV_UI:-${PLUGIN_DEV_UI:-false}}
       PLUGIN_REGISTER_ON_READY: ${PLUGIN_REGISTER_ON_READY:-true}
       PLUGIN_CIRCUIT_LOG_LEVEL: ${PLUGIN_CIRCUIT_LOG_LEVEL:-${PLUGIN_PYTHON_LOG_LEVEL:-INFO}}

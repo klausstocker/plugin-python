@@ -243,7 +243,7 @@ function initPluginSQL(dtoString, active) {
     root.innerHTML = `<div class="sql-panels horizontal">
         <section class="sql-panel sql-main-panel"><div class="sql-file-info sql-main-header"><span>main.sql</span>
         <span class="sql-header-actions"><button type="button" class="sql-layout-toggle" aria-label="Switch to vertical layout" title="Switch to vertical layout">⇅</button>
-        ${active ? '<button type="button" class="sql-layout-toggle" data-reset-code title="Aufgabe neu starten" aria-label="Aufgabe neu starten">&#8634;</button>' : ''}
+        ${active ? `<button type="button" class="sql-layout-toggle" data-reset-code title="Aufgabe neu starten" aria-label="Aufgabe neu starten">${LeTToPluginClient.resetIcon}</button>` : ''}
         <a class="sql-help-link" target="_blank" rel="noopener" aria-label="SQL help" title="SQL help">?</a></span></div>
         <div class="sql-editor" aria-label="Student SQL"></div></section>
         <div class="sql-splitter" role="separator" tabindex="0" aria-label="Resize panels" aria-orientation="vertical" aria-valuemin="15" aria-valuemax="85"></div>

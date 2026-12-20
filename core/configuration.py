@@ -32,10 +32,11 @@ class PluginConfigurationState:
 
 
 class ConfigurationStore:
-    def __init__(self, settings, add_question_params, log_transfer):
+    def __init__(self, settings, add_question_params, log_transfer, teacher_params=None):
         self.settings = settings
         self.add_question_params = add_question_params
         self.log_transfer = log_transfer
+        self.teacher_params = teacher_params
         self.states: dict[str, PluginConfigurationState] = {}
 
     def cleanup_configuration_states(self) -> None:
@@ -106,7 +107,7 @@ class ConfigurationStore:
         state.pluginConfigDto.name = state.name
         state.pluginConfigDto.config = state.config
         state.pluginConfigDto.tagName = state.name or "plugintag"
-        state.pluginConfigDto.pluginDtoUri = self.settings.external_uri + self.settings.external_open + "/reloadplugindto"
+        state.pluginConfigDto.pluginDtoUri = self.settings.external_open_url + "/reloadplugindto"
         state.pluginConfigDto.pluginDtoToken = ""
 
         if state.pluginConfigDto.params is None:
@@ -114,6 +115,9 @@ class ConfigurationStore:
 
         state.pluginConfigDto.params["config"] = state.config
         state.pluginConfigDto.params.pop("pluginToken", None)
+
+        if self.teacher_params:
+            state.pluginConfigDto.params.update(self.teacher_params(state.typ))
 
         if state.pluginPython is not None:
             state.pluginConfigDto.params["help"] = read_resource_text(state.pluginPython.DETAILED_HELPFILE)

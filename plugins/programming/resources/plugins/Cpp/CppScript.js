@@ -70,7 +70,7 @@ function initPluginCpp(dtoString, active) {
                         <div class="file-info main-header">
                             <span>${dtoData.language === "c" ? "answer.c" : "answer.cpp"}</span>
                             <span class="header-actions">
-                                ${plugin.active ? `<button class="layout-toggle-button" data-reset-code type="button" title="Aufgabe neu starten" aria-label="Aufgabe neu starten" disabled>&#8634;</button>` : ""}
+                                ${plugin.active ? `<button class="layout-toggle-button" data-reset-code type="button" title="Aufgabe neu starten" aria-label="Aufgabe neu starten" disabled>${LeTToPluginClient.resetIcon}</button>` : ""}
                                 <button class="layout-toggle-button" id="${toggleLayoutButtonId}" type="button" title="Toggle layout">⇅</button>
                                 <span id="${buildInfoId}" class="build-info-help" title="Script build: ${escapeHtmlAttr(CPP_SCRIPT_COMMIT_HASH)}
 Server build: loading...">?</span>

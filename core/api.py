@@ -267,12 +267,13 @@ def create_app(
     logger,
     routers=(),
     on_startup=None,
+    teacher_params=None,
     add_question_params=lambda config, question: None,
     log_dataset_transfer=lambda *args, **kwargs: None,
 ) -> FastAPI:
     registry = PluginRegistry(plugins)
     primary = plugins[0]
-    configurations = ConfigurationStore(settings, add_question_params, log_dataset_transfer)
+    configurations = ConfigurationStore(settings, add_question_params, log_dataset_transfer, teacher_params)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -347,7 +348,7 @@ def create_app(
             install_dev_ui(
                 app, plugin.SERVICEPATH, plugin.RESOURCE_NAME, example=plugin.dev_example,
                 init_js=plugin.INIT_JS, config_js=plugin.CONFIG_JS, config_scripts=plugin.dev_config_scripts,
-                uses_jquery=plugin.dev_uses_jquery, student_hint=plugin.dev_student_hint,
+                teacher_params=teacher_params, uses_jquery=plugin.dev_uses_jquery, student_hint=plugin.dev_student_hint,
             )
     for prefix in ("/open", f"{settings.service_path}/open"):
         app.include_router(mount_internal_open(prefix, registry, configurations, log_dataset_transfer))

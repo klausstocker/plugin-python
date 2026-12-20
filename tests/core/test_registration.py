@@ -9,10 +9,28 @@ from unittest.mock import patch
 import httpx2 as httpx
 
 from core import registration
+from core.configuration import ConfigurationStore
 from core.settings import ServiceSettings
 
 
 class TestRegistration(unittest.TestCase):
+    def test_external_base_uri_and_reload_url(self):
+        for service_path, configured_uri, expected_uri in (
+            ("/plugincircuit", "https://school.example", "https://school.example/plugincircuit"),
+            ("/plugincircuit", "https://school.example/plugincircuit/", "https://school.example/plugincircuit"),
+            ("/pluginpython", "https://school.example/pluginpython", "https://school.example/pluginpython"),
+            ("/plugincircuit", "https://proxy.example/custom", "https://proxy.example/custom"),
+            ("/plugincircuit", "", ""),
+        ):
+            with self.subTest(service_path=service_path, configured_uri=configured_uri):
+                with patch.dict("os.environ", {"letto_plugin_uri_extern": configured_uri}, clear=True):
+                    settings = ServiceSettings.from_env("Plugin", "1.0", service_path, "Test", "OpenSource")
+                payload = registration._build_registration_payload(settings, {})
+                self.assertEqual(payload["uriExtern"], expected_uri)
+                store = ConfigurationStore(settings, None, lambda *args, **kwargs: None)
+                dto = store.create_or_update_configuration_state("test").pluginConfigDto
+                self.assertEqual(dto.pluginDtoUri, (expected_uri or service_path) + "/api/open/reloadplugindto")
+
     def test_waits_until_ready_then_retries_setup(self):
         requests = []
         pings = 0
