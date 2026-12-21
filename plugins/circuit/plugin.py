@@ -31,12 +31,14 @@ def public_config(raw: dict, answer: Circuit | None = None) -> PublicConfig:
             if answer is not None:
                 settings.starter = answer
             for part in settings.starter.topology.components:
-                # Only a saved student answer can carry a generic number across result rendering.
-                if part.kind == "terminal" and not settings.edit_labels:
+                if part.kind == "ground":
+                    part.label = "GND"
+                elif part.kind == "terminal" and not settings.edit_labels:
                     # A fixed port's name is part of the task. Free labels stay private.
                     part.label = fixed_labels.get(part.id) if part.fixed else None
                 elif not settings.edit_labels and (answer is None or not re.fullmatch(
-                        r"(?:[RCLDTUI]|OP|Th|IO|GND)[1-9][0-9]*", part.label or "")):
+                        r"(?:[RCLDTUI]|OP|Th|IO)[1-9][0-9]*", part.label or "")):
+                    # Only a saved student answer can carry a generic number across result rendering.
                     part.label = None
                 if not settings.edit_values:
                     part.value = None

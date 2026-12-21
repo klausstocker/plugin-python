@@ -38,9 +38,8 @@ def electrical_graph(circuit: Circuit) -> tuple[nx.Graph, bool]:
             nets.union(ground, (component.id, "a"))
 
     graph = nx.Graph()
-    # All ground symbols share a net, so their labels have no individual wiring order.
-    ground_labels = Counter(c.label for c in circuit.topology.components if c.kind == "ground")
-    graph.add_node(("net", nets[ground]), role="ground", label=ground_labels)
+    # Ground symbols represent the same net regardless of their number or label.
+    graph.add_node(("net", nets[ground]), role="ground")
     shorted = False
     for component in circuit.topology.components:
         if component.kind == "ground":

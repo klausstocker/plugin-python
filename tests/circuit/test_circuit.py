@@ -13,7 +13,7 @@ from core.api import create_app
 from core.settings import ServiceSettings
 from plugins.circuit.diagnostics import log_dataset_transfer, with_request_id
 from plugins.circuit.evaluation import evaluate, load_circuit
-from plugins.circuit.plugin import PluginCircuit
+from plugins.circuit.plugin import PluginCircuit, public_config
 from plugins.circuit.variables import add_question_params
 
 
@@ -215,6 +215,30 @@ class EvaluationTest(unittest.TestCase):
         self.assertEqual(self.score(actual, teacher).punkteIst, 10)
         del parts[1]["label"]
         self.assertEqual(self.score(actual, teacher).status, "ANGABEFEHLER_EH")
+
+    def test_ground_symbols_share_one_net_without_label_grading(self):
+        teacher = config()
+        parts = teacher["solution"]["topology"]["components"]
+        parts[0]["label"], parts[1]["label"] = "U1", "R1"
+        teacher["rules"]["weights"] = {"components": 1, "topology": 1, "values": 1, "labels": 1}
+        answer = copy.deepcopy(teacher["solution"])
+        topology = answer["topology"]
+        topology["components"][2]["label"] = "GND"
+        topology["components"].append({"id": "ground2", "kind": "ground", "label": "GND"})
+        topology["wires"][1] = wire(2, ("reference_resistor", "b"), ("ground2", "a"))
+        self.assertEqual(self.score(answer, teacher).punkteIst, 10)
+        parts[2]["label"] = "GND1"
+        self.assertEqual(self.score(answer, teacher).punkteIst, 10)
+
+        teacher["public"]["starter"] = teacher["solution"]
+        topology["components"][3]["label"] = "GND2"
+        for labels in (0, 1):
+            teacher["rules"]["weights"]["labels"] = labels
+            starter = public_config(teacher).starter
+            self.assertEqual(starter.topology.components[2].label, "GND")
+            result = public_config(teacher, load_circuit(json.dumps(answer))).starter
+            self.assertEqual([part.label for part in result.topology.components if part.kind == "ground"],
+                             ["GND", "GND"])
 
     def test_transistor_has_a_label_and_no_numeric_value(self):
         teacher = config()

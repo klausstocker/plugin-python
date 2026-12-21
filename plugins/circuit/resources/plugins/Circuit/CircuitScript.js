@@ -59,6 +59,7 @@ var LeTToCircuit = (() => {
     };
     function nextLabel(components, kind) {
         const prefix = designators[kind];
+        if (kind === "ground") return prefix;
         let index = 1;
         while (components.some(part => part.label === prefix + index)) index++;
         return prefix + index;
@@ -72,7 +73,9 @@ var LeTToCircuit = (() => {
                 if (!editLabels && !part.fixed) delete part.label;
                 continue;
             }
-            if (!editLabels) {
+            if (part.kind === "ground") {
+                part.label = nextLabel(parts, part.kind);
+            } else if (!editLabels) {
                 const prefix = designators[part.kind];
                 if (typeof part.label === "string" && part.label.startsWith(prefix)
                         && /^[1-9]\d*$/.test(part.label.slice(prefix.length)) && !used.has(part.label)) {
@@ -745,7 +748,7 @@ var LeTToCircuit = (() => {
         designationLabel.append("Bezeichnung", designation);
         designation.addEventListener("change", () => {
             const part = selection();
-            if (!editLabels || !part) return;
+            if (!editLabels || !part || part.kind === "ground") return;
             const label = designation.value.trim();
             if (!label && part.kind === "terminal") change(() => { delete part.label; });
             else if (!label) designation.value = part.label;
@@ -887,7 +890,7 @@ var LeTToCircuit = (() => {
             const junctionSelected = selectedCell && isJunction(selectedCell);
             const wireSelected = selectedCell?.isLink();
             cancel.disabled = !pending && !placement && !wireSelected && !junctionSelected;
-            designationLabel.hidden = !part || (part.kind === "terminal" && isLockedInputOutput(part));
+            designationLabel.hidden = !part || part.kind === "ground" || (part.kind === "terminal" && isLockedInputOutput(part));
             fixedLabel.hidden = part?.kind !== "terminal";
             fixed.checked = Boolean(part?.fixed);
             designation.value = part?.label ?? "";

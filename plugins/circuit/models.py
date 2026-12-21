@@ -181,7 +181,7 @@ class TeacherConfig(Model):
         for component in self.solution.topology.components:
             if component.kind not in self.public.allowed:
                 raise ValueError("Reference uses a component outside the palette")
-            if self.rules.weights.labels and component.kind != "terminal" and component.label is None:
+            if self.rules.weights.labels and component.kind not in ("terminal", "ground") and component.label is None:
                 raise ValueError("Reference component is missing a label")
             if self.rules.weights.values and component.kind in VALUE_KINDS and component.value is None:
                 raise ValueError("Reference component is missing a value")

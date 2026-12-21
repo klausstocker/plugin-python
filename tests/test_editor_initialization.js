@@ -206,6 +206,19 @@ test('Circuit: generic labels survive gaps and repair duplicates without renumbe
     assert.deepEqual(parts.map(p => p.label), saved);
 });
 
+test('Circuit: all ground symbols share the unnumbered GND designation', () => {
+    const {empty, prepareComponents} = loadCircuit();
+    for (const editLabels of [true, false]) {
+        const diagram = empty();
+        const parts = diagram.topology.components = [
+            {kind: 'ground', label: 'GND1'}, {kind: 'ground', label: 'GND2'},
+            {kind: 'ground'}, {kind: 'resistor'},
+        ];
+        prepareComponents(diagram, {editLabels});
+        assert.deepEqual(parts.map(p => p.label), ['GND', 'GND', 'GND', 'R1']);
+    }
+});
+
 test('Circuit: SI prefixes preserve the stored base value', () => {
     const {displayValue, scaleValue} = loadCircuit();
     for (const [value, unit, expected] of [[0.1, 'H', '100 mH'], [1e-6, 'F', '1 µF'],
