@@ -16,7 +16,7 @@ from plugins.circuit.variables import ValueReferenceError, resolve_values
 
 MAX_DOCUMENT_LENGTH = 200_000
 MATCH_BUDGET = 25_000
-SERIES_KINDS = {"resistor", "inductor", "capacitor"}
+SERIES_KINDS = {"resistor", "inductor", "capacitor", "diode"}
 
 
 def load_circuit(raw: str) -> Circuit:
@@ -73,7 +73,7 @@ def electrical_graph(circuit: Circuit) -> tuple[nx.Graph, bool]:
 
 
 def unordered_series_graph(graph: nx.Graph) -> nx.Graph:
-    """Replace unbranched R/L/C paths with order-independent branch nodes."""
+    """Compare unbranched series paths without losing diode orientation."""
     terminal_devices = {
         terminal: device
         for device, attributes in graph.nodes(data=True)
@@ -106,7 +106,33 @@ def unordered_series_graph(graph: nx.Graph) -> nx.Graph:
         branch = ("series", index)
         normalized.remove_nodes_from(terminals | (nets & internal_nets))
         normalized.add_node(branch, role="series")
-        normalized.add_edges_from((branch, node) for node in boundaries | devices)
+        normalized.add_edges_from((branch, device) for device in devices)
+        diodes = {device for device in devices if graph.nodes[device]["role"] == "diode"}
+        if not diodes:
+            normalized.add_edges_from((branch, net) for net in boundaries)
+            continue
+
+        # Walking from either end tells us which end faces each diode's anode.
+        # Identical end roles let the graph matcher swap ends only if the rest
+        # of the circuit permits it, and keep each diode attached to its end.
+        start, end = boundaries
+        sides = (("series_end", index, 0), ("series_end", index, 1))
+        for side, net in zip(sides, (start, end)):
+            normalized.add_node(side, role="series_end")
+            normalized.add_edge(branch, side)
+            normalized.add_edge(side, net)
+
+        net, previous = start, None
+        while net != end:
+            entry = next(port for port in graph[net]
+                         if port in terminals and terminal_devices[port] != previous)
+            device = terminal_devices[entry]
+            if device in diodes:
+                # The Circuit model uses port 'a' for anode and 'b' for cathode.
+                normalized.add_edge(device, sides[0] if entry[1][1] == "a" else sides[1])
+            exit_port = next(port for port in graph[device] if port != entry)
+            net = next(neighbor for neighbor in graph[exit_port] if neighbor[0] == "net")
+            previous = device
 
     return normalized
 

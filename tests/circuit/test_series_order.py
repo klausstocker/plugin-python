@@ -15,10 +15,11 @@ PARTS = {
     "C": {"id": "C", "kind": "capacitor", "value": 0.000001, "label": "C1"},
     "S": {"id": "S", "kind": "resistor", "value": 2000, "label": "R2"},
     "D": {"id": "D", "kind": "diode", "label": "D1"},
+    "E": {"id": "E", "kind": "diode", "label": "D2"},
 }
 
 
-def chain(order, *, probe=None, reverse_diode=False, return_to_a=False):
+def chain(order, *, probe=None, reversed_diodes="", return_to_a=False):
     components = PORTS + [dict(PARTS[part]) for part in order]
     wires = []
 
@@ -29,7 +30,7 @@ def chain(order, *, probe=None, reverse_diode=False, return_to_a=False):
 
     previous = ("A", "a")
     for index, part in enumerate(order):
-        a, b = ("b", "a") if part == "D" and reverse_diode else ("a", "b")
+        a, b = ("b", "a") if part in reversed_diodes else ("a", "b")
         connect(previous, (part, a))
         if probe is not None and index == 1:
             components.append({"id": "tap", "kind": probe,
@@ -72,11 +73,26 @@ class SeriesOrderTest(unittest.TestCase):
                 self.assertEqual(self.score(expected, chain("RCL", probe=probe)).punkteIst, 12)
                 self.assertEqual(self.score(expected, chain("LRC", probe=probe)).punkteIst, 2)
 
-    def test_diode_placement_and_polarity_still_checked(self):
+    def test_diode_can_move_but_not_flip_between_fixed_terminals(self):
         expected = chain("RD")
         self.assertEqual(self.score(expected, chain("RD")).punkteIst, 12)
-        self.assertEqual(self.score(expected, chain("DR")).punkteIst, 2)
-        self.assertEqual(self.score(expected, chain("RD", reverse_diode=True)).punkteIst, 2)
+        self.assertEqual(self.score(expected, chain("DR")).punkteIst, 12)
+        self.assertEqual(self.score(expected, chain("DR", reversed_diodes="D")).punkteIst, 2)
+        self.assertEqual(self.score(expected, chain("RD", reversed_diodes="D")).punkteIst, 2)
+
+    def test_opposing_diodes_keep_their_own_orientations(self):
+        expected = chain("DRE", reversed_diodes="E")
+        for order in permutations("DRE"):
+            with self.subTest(order=order):
+                self.assertEqual(self.score(expected, chain(order, reversed_diodes="E")).punkteIst, 12)
+        self.assertEqual(self.score(expected, chain("EDR")).punkteIst, 2)
+        # Reversing both preserves the orientation counts, but swaps the two labels.
+        self.assertEqual(self.score(expected, chain("EDR", reversed_diodes="D")).punkteIst, 10)
+
+    def test_diode_cannot_move_across_probe(self):
+        expected = chain("DRL", probe="terminal")
+        self.assertEqual(self.score(expected, chain("DLR", probe="terminal")).punkteIst, 12)
+        self.assertEqual(self.score(expected, chain("RDL", probe="terminal")).punkteIst, 2)
 
     def test_part_count_and_distinct_boundary_nodes_are_preserved(self):
         expected = chain("RLC")
