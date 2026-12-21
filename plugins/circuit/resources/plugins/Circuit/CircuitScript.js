@@ -662,6 +662,7 @@ var LeTToCircuit = (() => {
         });
         let diagram = initial;
         let placement = null;
+        let placementOrientation = {rotation: 0, mirrored: false};
         let paletteDrag = null;
         let suppressPaletteClick = false;
         let selected = null;
@@ -691,6 +692,12 @@ var LeTToCircuit = (() => {
         const isLockedInputOutput = part => !editInputOutputs && isFixedTerminal(part);
         const inputOutputCount = circuit => circuit.topology.components.filter(isFixedTerminal).length;
         function editPlacement(edit) {
+            if (placement) {
+                if (placement === "junction") return;
+                edit(placementOrientation);
+                refresh();
+                return;
+            }
             change(() => {
                 const pos = diagram.layout.components[selected] ??= {...graph.getCell(selected).position()};
                 edit(pos);
@@ -813,6 +820,8 @@ var LeTToCircuit = (() => {
 
         function chooseTool(type) {
             placement = type;
+            placementOrientation = {rotation: kinds[type]?.rotation || 0, mirrored: false};
+            selected = null;
             pending = null;
             bends = [];
             previewPointer = null;
@@ -821,9 +830,13 @@ var LeTToCircuit = (() => {
 
         function startPaletteDrag(event, type) {
             if (!event.isPrimary || event.button !== 0 || paletteDrag) return;
-            suppressPaletteClick = false;
+            // Handle pointer clicks on release; the following click is sent back to the palette button.
+            suppressPaletteClick = true;
+            event.currentTarget.focus({preventScroll: true});
             event.currentTarget.setPointerCapture(event.pointerId);
-            paletteDrag = {id: event.pointerId, type, x: event.clientX, y: event.clientY, active: false};
+            paletteDrag = {id: event.pointerId, type, x: event.clientX, y: event.clientY,
+                active: false, toggleOff: placement === type};
+            chooseTool(type);
         }
 
         function movePaletteDrag(event) {
@@ -831,19 +844,21 @@ var LeTToCircuit = (() => {
             if (!paletteDrag.active) {
                 if (Math.hypot(event.clientX - paletteDrag.x, event.clientY - paletteDrag.y) < 5) return;
                 paletteDrag.active = true;
-                // Pointer capture sends the click after a drag back to the palette button.
-                suppressPaletteClick = true;
-                chooseTool(paletteDrag.type);
             }
             updatePreview(event);
         }
 
         function endPaletteDrag(event) {
             if (paletteDrag?.id !== event.pointerId) return;
-            const {active, type} = paletteDrag;
+            const {active, type, toggleOff} = paletteDrag;
             paletteDrag = null;
-            if (!active) return;
-            const target = event.type === "pointerup" && placementTarget(event, type);
+            if (event.type !== "pointerup") return chooseTool(null);
+            if (!active) {
+                if (toggleOff) chooseTool(null);
+                else refresh();
+                return;
+            }
+            const target = placementTarget(event, type);
             previewPointer = null;
             if (!target) return chooseTool(null);
             placement = null;
@@ -854,7 +869,7 @@ var LeTToCircuit = (() => {
 
         function setAllowed(types) {
             if (!editable) return;
-            if (paletteDrag?.active) placement = null;
+            if (paletteDrag) placement = null;
             paletteDrag = null;
             palette.replaceChildren();
             actions.clear();
@@ -881,8 +896,9 @@ var LeTToCircuit = (() => {
         function refresh(message) {
             for (const [type, control] of actions) control.setAttribute("aria-pressed", String(placement === type));
             const part = selection();
-            rotate.disabled = mirror.disabled = !part;
-            mirror.setAttribute("aria-pressed", String(Boolean(part && diagram.layout.components[part.id]?.mirrored)));
+            rotate.disabled = mirror.disabled = placement ? placement === "junction" : !part;
+            const orientation = placement ? placementOrientation : part && diagram.layout.components[part.id];
+            mirror.setAttribute("aria-pressed", String(Boolean(orientation?.mirrored)));
             remove.disabled = !selected || isLockedInputOutput(part);
             undo.disabled = !undoStack.length;
             redo.disabled = !redoStack.length;
@@ -1253,7 +1269,9 @@ var LeTToCircuit = (() => {
             const mouse = target.wire ? closestWirePoint(target.wire, target) : target;
             const {x, y} = type === "junction"
                 ? {x: mouse.x - symbolWidth / 2, y: mouse.y - 20} : partPosition(mouse.x, mouse.y);
-            partPreview.attr("transform", `translate(${x} ${y}) rotate(${kinds[type]?.rotation || 0} 30 20)`);
+            const {rotation, mirrored} = placementOrientation;
+            const transform = `translate(${x} ${y}) rotate(${rotation} 30 20)`;
+            partPreview.attr("transform", mirrored ? `${transform} translate(${symbolWidth} 0) scale(-1 1)` : transform);
         }
 
         function updatePreview(event) {
@@ -1429,7 +1447,7 @@ var LeTToCircuit = (() => {
                     if (fixedPort) part.fixed = true;
                     if (editValues && kinds[type].unit) part.value = kinds[type].value;
                     parts.push(part);
-                    diagram.layout.components[selected] = {...partPosition(x, y), rotation: kinds[type].rotation || 0};
+                    diagram.layout.components[selected] = {...partPosition(x, y), ...placementOrientation};
                 }
                 placement = null;
             });
@@ -1439,7 +1457,7 @@ var LeTToCircuit = (() => {
             if (editable && endpointAt(view, event)?.port) view.preventDefaultInteraction(event);
         });
         paper.on("element:pointerclick", (view, event) => {
-            if (!editable) return;
+            if (!editable || placement) return;
             stage.focus({preventScroll: true});
             const wasSelected = selected === view.model.id;
             selected = view.model.id;
@@ -1473,7 +1491,7 @@ var LeTToCircuit = (() => {
             resize();
         });
         paper.on("link:pointerclick", (view, event, x, y) => {
-            if (!editable) return;
+            if (!editable || (placement && placement !== "junction")) return;
             stage.focus({preventScroll: true});
             selected = view.model.id;
             if (!pending && placement !== "junction") { refresh(); return; }
