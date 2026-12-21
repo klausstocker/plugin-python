@@ -16,7 +16,8 @@ from plugins.circuit.variables import ValueReferenceError, resolve_values
 
 MAX_DOCUMENT_LENGTH = 200_000
 MATCH_BUDGET = 25_000
-SERIES_KINDS = {"resistor", "inductor", "capacitor", "diode"}
+SERIES_VALUE_KINDS = {"resistor", "inductor", "capacitor"}
+SERIES_KINDS = SERIES_VALUE_KINDS | {"diode"}
 
 
 def load_circuit(raw: str) -> Circuit:
@@ -72,7 +73,7 @@ def electrical_graph(circuit: Circuit) -> tuple[nx.Graph, bool]:
     return graph, shorted
 
 
-def unordered_series_graph(graph: nx.Graph) -> nx.Graph:
+def unordered_series_graph(graph: nx.Graph, *, combine_values=False) -> nx.Graph:
     """Compare unbranched series paths without losing diode orientation."""
     terminal_devices = {
         terminal: device
@@ -105,8 +106,35 @@ def unordered_series_graph(graph: nx.Graph) -> nx.Graph:
             continue
         branch = ("series", index)
         normalized.remove_nodes_from(terminals | (nets & internal_nets))
+        members = set(devices)
+        if combine_values:
+            for kind in sorted(SERIES_VALUE_KINDS):
+                parts = {device for device in devices if graph.nodes[device]["role"] == kind}
+                values = [graph.nodes[device]["value"] for device in parts]
+                if len(parts) < 2 or any(value is None for value in values):
+                    continue
+                if kind == "capacitor":
+                    # Scale before taking reciprocals to avoid overflow for tiny values.
+                    smallest = min(values)
+                    value = smallest / math.fsum(smallest / value for value in values) if smallest else 0
+                else:
+                    value = math.fsum(values)
+                member = ("device", ("series_value", index, kind))
+                normalized.remove_nodes_from(parts)
+                normalized.add_node(member, role=kind, value=value, series_value=True)
+                members.difference_update(parts)
+                members.add(member)
+        if len(members) == 1:
+            # Give a fully reduced branch the same shape as a single two-terminal device.
+            member, = members
+            for index_end, net in enumerate(boundaries):
+                terminal = ("series_terminal", index, index_end)
+                normalized.add_node(terminal, role="terminal")
+                normalized.add_edge(member, terminal)
+                normalized.add_edge(terminal, net)
+            continue
         normalized.add_node(branch, role="series")
-        normalized.add_edges_from((branch, device) for device in devices)
+        normalized.add_edges_from((branch, device) for device in members)
         diodes = {device for device in devices if graph.nodes[device]["role"] == "diode"}
         if not diodes:
             normalized.add_edges_from((branch, net) for net in boundaries)
@@ -155,13 +183,16 @@ class CircuitMatcher(GraphMatcher):
         return super().syntactic_feasibility(actual, expected)
 
 
-def equivalent(actual: nx.Graph, expected: nx.Graph, rules: Rules | None = None, *, labels=False) -> bool:
+def equivalent(actual: nx.Graph, expected: nx.Graph, rules: Rules | None = None, *,
+               labels=False, series_values_only=False) -> bool:
     def match(a, b):
         if a["role"] != b["role"] or a.get("terminal_id") != b.get("terminal_id"):
             return False
         if labels and a.get("label") != b.get("label"):
             return False
         if rules is None or b["role"] not in VALUE_KINDS:
+            return True
+        if series_values_only and not (a.get("series_value") or b.get("series_value")):
             return True
         value = a["value"]
         target = b["value"]
@@ -231,24 +262,47 @@ def evaluate(answer: str, config: str, grade: float, variables: VarHashDto | Non
         return score
 
     actual, shorted = electrical_graph(actual_circuit)
-    weights = settings.rules.weights
+    rules = settings.rules
+    weights = rules.weights
+
+    def points(parts, topology, values, labels):
+        return (weights.components * parts + weights.topology * topology
+                + weights.values * values + weights.labels * labels)
+
     try:
         parts_match = inventory(actual) == inventory(expected)
         check_topology = bool(weights.topology or weights.values or weights.labels)
         topology_matches = False
+        normalized_actual = normalized_expected = None
         if check_topology and parts_match and not shorted:
-            actual = unordered_series_graph(actual)
-            expected = unordered_series_graph(expected)
-            topology_matches = equivalent(actual, expected)
-        values_match, labels_match = (matching_attributes(actual, expected, settings.rules)
-                                      if topology_matches else (False, False))
+            normalized_actual = unordered_series_graph(actual)
+            normalized_expected = unordered_series_graph(expected)
+            topology_matches = equivalent(normalized_actual, normalized_expected)
+        values_match, labels_match = (
+            matching_attributes(normalized_actual, normalized_expected, rules)
+            if topology_matches else (False, False)
+        )
+        earned = points(parts_match, topology_matches, values_match, labels_match)
+
+        # A normal match keeps its component/label credit. The replacement path
+        # only wins when the measured equivalent values justify more credit.
+        if not shorted and earned < points(True, True, True, False):
+            reduced_actual = unordered_series_graph(actual, combine_values=True)
+            reduced_expected = unordered_series_graph(expected, combine_values=True)
+            changed = any(node.get("series_value") for graph in (reduced_actual, reduced_expected)
+                          for _, node in graph.nodes(data=True))
+            if (changed and inventory(reduced_actual) == inventory(reduced_expected)
+                    and equivalent(reduced_actual, reduced_expected, rules, series_values_only=True)):
+                reduced_values = bool(weights.values and equivalent(reduced_actual, reduced_expected, rules))
+                replacement_earned = points(True, True, reduced_values, False)
+                if replacement_earned > earned:
+                    parts_match, topology_matches, values_match, labels_match = True, True, reduced_values, False
+                    earned = replacement_earned
     except MatchBudgetExceeded:
         score.status = "NichtEntschieden"
         score.feedback = "Die Schaltung konnte innerhalb des Suchlimits nicht bewertet werden."
         return score
 
-    earned = (weights.components * parts_match + weights.topology * topology_matches
-              + weights.values * values_match + weights.labels * labels_match)
     total = weights.components + weights.topology + weights.values + weights.labels
     score.punkteIst = grade * (earned / total)
     score.status = "OK" if earned == total else "TEILWEISE_OK" if earned else "FALSCH"

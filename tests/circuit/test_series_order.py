@@ -14,6 +14,8 @@ PARTS = {
     "L": {"id": "L", "kind": "inductor", "value": 0.01, "label": "L1"},
     "C": {"id": "C", "kind": "capacitor", "value": 0.000001, "label": "C1"},
     "S": {"id": "S", "kind": "resistor", "value": 2000, "label": "R2"},
+    "M": {"id": "M", "kind": "inductor", "value": 0.02, "label": "L2"},
+    "K": {"id": "K", "kind": "capacitor", "value": 0.000002, "label": "C2"},
     "D": {"id": "D", "kind": "diode", "label": "D1"},
     "E": {"id": "E", "kind": "diode", "label": "D2"},
 }
@@ -42,12 +44,12 @@ def chain(order, *, probe=None, reversed_diodes="", return_to_a=False):
 
 
 class SeriesOrderTest(unittest.TestCase):
-    def score(self, reference, submission):
+    def score(self, reference, submission, *, labels=2, values=3):
         config = {
             "version": 1,
             "public": {"starter": {"topology": {"components": PORTS}}},
             "solution": reference,
-            "rules": {"weights": {"labels": 2}},
+            "rules": {"weights": {"labels": labels, "values": values}},
         }
         return evaluate(json.dumps(submission), json.dumps(config), 12)
 
@@ -98,3 +100,51 @@ class SeriesOrderTest(unittest.TestCase):
         expected = chain("RLC")
         self.assertEqual(self.score(expected, chain("RC")).punkteIst, 0)
         self.assertEqual(self.score(expected, chain("RLC", return_to_a=True)).punkteIst, 2)
+
+    def test_equivalent_resistors_inductors_and_capacitors_in_both_directions(self):
+        for order, replacement_value in (("RS", 3000), ("LM", 0.03), ("CK", 2e-6 / 3)):
+            with self.subTest(order=order):
+                pair = chain(order)
+                single = chain(order[0])
+                single["topology"]["components"][-1]["value"] = replacement_value
+                self.assertEqual(self.score(pair, single, labels=0).status, "OK")
+                self.assertEqual(self.score(single, pair, labels=0).status, "OK")
+                single["topology"]["components"][-1]["value"] *= 1.2
+                self.assertEqual(self.score(pair, single, labels=0).status, "FALSCH")
+
+    def test_equivalent_value_is_checked_even_if_value_weight_is_zero(self):
+        pair = chain("RS")
+        single = chain("R")
+        self.assertEqual(self.score(pair, single, labels=0, values=0).status, "FALSCH")
+        single["topology"]["components"][-1]["value"] = 3000
+        self.assertEqual(self.score(pair, single, labels=0, values=0).status, "OK")
+
+    def test_replacement_retains_diode_orientation_and_other_kinds(self):
+        expected = chain("RCDS")
+        answer = chain("DCR")
+        answer["topology"]["components"][-1]["value"] = 3000
+        self.assertEqual(self.score(expected, answer, labels=0).status, "OK")
+        for wire in answer["topology"]["wires"]:
+            for port in (wire["start"], wire["end"]):
+                if port["id"] == "D":
+                    port["port"] = "b" if port["port"] == "a" else "a"
+        self.assertEqual(self.score(expected, answer, labels=0).status, "FALSCH")
+
+    def test_abgriff_prevents_combining_and_labels_remain_a_separate_criterion(self):
+        single = chain("R")
+        single["topology"]["components"][-1]["value"] = 3000
+        self.assertEqual(self.score(chain("RS", probe="ground"), single, labels=0).status, "FALSCH")
+        self.assertEqual(self.score(chain("RS"), single).punkteIst, 10)
+        self.assertEqual(self.score(chain("RS"), chain("SR")).punkteIst, 12)
+
+    def test_parallel_parts_are_not_combined(self):
+        expected = chain("RS")
+        expected["topology"]["wires"] = [
+            {"id": f"w{i}", "start": {"id": end, "port": "a"},
+             "end": {"id": part, "port": port}}
+            for i, (end, part, port) in enumerate(
+                (("A", "R", "a"), ("A", "S", "a"), ("B", "R", "b"), ("B", "S", "b")))
+        ]
+        single = chain("R")
+        single["topology"]["components"][-1]["value"] = 2000 / 3
+        self.assertEqual(self.score(expected, single, labels=0).status, "FALSCH")
