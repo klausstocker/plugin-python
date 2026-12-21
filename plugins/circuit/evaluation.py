@@ -16,6 +16,7 @@ from plugins.circuit.variables import ValueReferenceError, resolve_values
 
 MAX_DOCUMENT_LENGTH = 200_000
 MATCH_BUDGET = 25_000
+SERIES_KINDS = {"resistor", "inductor", "capacitor"}
 
 
 def load_circuit(raw: str) -> Circuit:
@@ -69,6 +70,45 @@ def electrical_graph(circuit: Circuit) -> tuple[nx.Graph, bool]:
             minimum_nets = 2 if component.kind == "potentiometer" else len(ports)
             shorted |= len(device_nets) < minimum_nets
     return graph, shorted
+
+
+def unordered_series_graph(graph: nx.Graph) -> nx.Graph:
+    """Replace unbranched R/L/C paths with order-independent branch nodes."""
+    terminal_devices = {
+        terminal: device
+        for device, attributes in graph.nodes(data=True)
+        if device[0] == "device" and attributes["role"] in SERIES_KINDS
+        for terminal in graph[device]
+    }
+    groups = nx.Graph()
+    internal_nets = set()
+    for net, attributes in graph.nodes(data=True):
+        # Ground and nets with a third terminal (including a probe) are boundaries.
+        if attributes["role"] != "net" or graph.degree(net) != 2:
+            continue
+        a, b = graph[net]
+        left, right = terminal_devices.get(a), terminal_devices.get(b)
+        if left is not None and right is not None and left != right:
+            groups.add_edge(left, right)
+            internal_nets.add(net)
+
+    normalized = graph.copy()
+    for index, devices in enumerate(nx.connected_components(groups)):
+        terminals = {terminal for device in devices for terminal in graph[device]}
+        nets = {
+            net for terminal in terminals for net in graph[terminal]
+            if net[0] == "net"
+        }
+        boundaries = nets - internal_nets
+        if len(boundaries) != 2:
+            # Closed loops and paths with both ends on one net stay strict.
+            continue
+        branch = ("series", index)
+        normalized.remove_nodes_from(terminals | (nets & internal_nets))
+        normalized.add_node(branch, role="series")
+        normalized.add_edges_from((branch, node) for node in boundaries | devices)
+
+    return normalized
 
 
 class MatchBudgetExceeded(Exception):
@@ -169,7 +209,11 @@ def evaluate(answer: str, config: str, grade: float, variables: VarHashDto | Non
     try:
         parts_match = inventory(actual) == inventory(expected)
         check_topology = bool(weights.topology or weights.values or weights.labels)
-        topology_matches = check_topology and parts_match and not shorted and equivalent(actual, expected)
+        topology_matches = False
+        if check_topology and parts_match and not shorted:
+            actual = unordered_series_graph(actual)
+            expected = unordered_series_graph(expected)
+            topology_matches = equivalent(actual, expected)
         values_match, labels_match = (matching_attributes(actual, expected, settings.rules)
                                       if topology_matches else (False, False))
     except MatchBudgetExceeded:
