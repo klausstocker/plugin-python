@@ -183,6 +183,12 @@ class CircuitMatcher(GraphMatcher):
         return super().syntactic_feasibility(actual, expected)
 
 
+def value_matches(value: float | None, target: float | None, rules: Rules) -> bool:
+    return value is not None and target is not None and math.isclose(
+        value, target, rel_tol=0, abs_tol=max(rules.absolute_tolerance, abs(target) * rules.relative_tolerance),
+    )
+
+
 def equivalent(actual: nx.Graph, expected: nx.Graph, rules: Rules | None = None, *,
                labels=False, series_values_only=False) -> bool:
     def match(a, b):
@@ -196,9 +202,7 @@ def equivalent(actual: nx.Graph, expected: nx.Graph, rules: Rules | None = None,
             return True
         value = a["value"]
         target = b["value"]
-        return value is not None and target is not None and math.isclose(
-            value, target, rel_tol=0, abs_tol=max(rules.absolute_tolerance, abs(target) * rules.relative_tolerance),
-        )
+        return value_matches(value, target, rules)
 
     return CircuitMatcher(actual, expected, match).is_isomorphic()
 
@@ -233,8 +237,75 @@ def fixed_terminal_nets(graph: nx.Graph) -> dict[str, tuple]:
     return result
 
 
-def topology_hint(actual: nx.Graph, expected: nx.Graph, *, try_diode: bool) -> str | None:
+def port_net(graph: nx.Graph, port: tuple) -> tuple:
+    return next(node for node in graph[port] if node[0] == "net")
+
+
+def opamp_supply_ports(graph: nx.Graph) -> tuple[tuple, tuple] | None:
+    opamps = [device for device, node in graph.nodes(data=True) if node["role"] == "opamp"]
+    if len(opamps) != 1:
+        return None
+    device = opamps[0]
+    return (("terminal", (device[1], "v_plus")), ("terminal", (device[1], "v_minus")))
+
+
+def swap_restores_topology(actual: nx.Graph, expected: nx.Graph, ports: tuple[tuple, tuple]) -> bool:
+    a, b = ports
+    net_a, net_b = port_net(actual, a), port_net(actual, b)
+    if net_a == net_b:
+        return False
+    corrected = actual.copy()
+    corrected.remove_edges_from(((a, net_a), (b, net_b)))
+    corrected.add_edges_from(((a, net_b), (b, net_a)))
+    try:
+        return equivalent(unordered_series_graph(corrected), unordered_series_graph(expected))
+    except (MatchBudgetExceeded, RecursionError):
+        return False  # A hint must never change scoring or prevent generic feedback.
+
+
+def opamp_supply_hint(actual: nx.Graph, expected: nx.Graph, *, try_swap: bool) -> str | None:
+    ports, reference_ports = opamp_supply_ports(actual), opamp_supply_ports(expected)
+    if ports is None or reference_ports is None:
+        return None
+    nets = tuple(port_net(actual, port) for port in ports)
+    references = tuple(port_net(expected, port) for port in reference_ports)
+    if nets[0] == nets[1] and references[0] != references[1]:
+        return "V+ und V− des OPV liegen am selben Netz."
+    missing = [
+        name for name, net, reference in zip(("V+", "V−"), nets, references)
+        if actual.nodes[net]["role"] != "ground" and actual.degree(net) == 1
+        and (expected.degree(reference) > 1 or expected.nodes[reference]["role"] == "ground")
+    ]
+    if len(missing) == 2:
+        return "V+ und V− des OPV sind nicht angeschlossen."
+    if missing:
+        return f"Der Versorgungsanschluss {missing[0]} des OPV ist nicht angeschlossen."
+    if try_swap and swap_restores_topology(actual, expected, ports):
+        return "V+ und V− des OPV sind vertauscht."
+    return None
+
+
+def direct_opamp_supply_value(graph: nx.Graph) -> float | None:
+    ports = opamp_supply_ports(graph)
+    if ports is None:
+        return None
+    plus, minus = (port_net(graph, port) for port in ports)
+    if plus == minus:
+        return None
+    values = [
+        node["value"] for device, node in graph.nodes(data=True)
+        if node["role"] == "voltage"
+        and port_net(graph, ("terminal", (device[1], "a"))) == plus
+        and port_net(graph, ("terminal", (device[1], "b"))) == minus
+    ]
+    return values[0] if len(values) == 1 else None
+
+
+def topology_hint(actual: nx.Graph, expected: nx.Graph, *, try_swap: bool) -> str | None:
     """Return one verified observation, not a reconstruction of the answer."""
+    supply_hint = opamp_supply_hint(actual, expected, try_swap=try_swap)
+    if supply_hint:
+        return supply_hint
     actual_nets, expected_nets = fixed_terminal_nets(actual), fixed_terminal_nets(expected)
     shared_ids = actual_nets.keys() & expected_nets.keys()
     for terminal_id in shared_ids:
@@ -252,23 +323,10 @@ def topology_hint(actual: nx.Graph, expected: nx.Graph, *, try_diode: bool) -> s
         if by_net.setdefault(submitted, reference) != reference:
             return "Zwei vorgegebene Anschlüsse sind direkt verbunden, obwohl sie getrennt sein sollen."
 
-    if not try_diode:
-        return None
-    diodes = [device for device, node in actual.nodes(data=True) if node["role"] == "diode"]
-    if len(diodes) != 1:
-        return None
-    a, b = actual[diodes[0]]
-    net_a = next(node for node in actual[a] if node[0] == "net")
-    net_b = next(node for node in actual[b] if node[0] == "net")
-    corrected = actual.copy()
-    corrected.remove_edges_from(((a, net_a), (b, net_b)))
-    corrected.add_edges_from(((a, net_b), (b, net_a)))
-    try:
-        # Only report polarity when changing it alone restores the topology.
-        if equivalent(unordered_series_graph(corrected), unordered_series_graph(expected)):
+    if try_swap:
+        diodes = [device for device, node in actual.nodes(data=True) if node["role"] == "diode"]
+        if len(diodes) == 1 and swap_restores_topology(actual, expected, tuple(actual[diodes[0]])):
             return "Die Diode ist verpolt."
-    except (MatchBudgetExceeded, RecursionError):
-        pass  # An optional hint must never change scoring or prevent generic feedback.
     return None
 
 
@@ -362,13 +420,19 @@ def evaluate(answer: str, config: str, grade: float, variables: VarHashDto | Non
     if check_topology and shorted:
         feedback.append("Mindestens ein Bauteil ist kurzgeschlossen.")
     if check_topology and not topology_matches:
-        hint = topology_hint(actual, expected, try_diode=parts_match and not shorted)
+        hint = topology_hint(actual, expected, try_swap=parts_match and not shorted)
         if hint:
             feedback.append(f"Hinweis: {hint}")
         elif parts_match and not shorted:
             feedback.append("Die Verschaltung weicht ab.")
     if weights.values and topology_matches and not values_match:
-        feedback.append("Mindestens ein Bauteilwert fehlt oder liegt außerhalb der Toleranz.")
+        supply_value = direct_opamp_supply_value(actual)
+        reference_value = direct_opamp_supply_value(expected)
+        if (supply_value is not None and reference_value is not None
+                and not value_matches(supply_value, reference_value, rules)):
+            feedback.append("Hinweis: Die Versorgungsspannung am OPV liegt außerhalb der Toleranz.")
+        else:
+            feedback.append("Mindestens ein Bauteilwert fehlt oder liegt außerhalb der Toleranz.")
     if weights.labels and topology_matches and not labels_match:
         feedback.append("Mindestens eine Bauteilbezeichnung fehlt oder stimmt nicht mit der Musterlösung überein.")
     score.feedback = " ".join(feedback) or "Die Schaltung erfüllt die gewählten Bewertungskriterien."

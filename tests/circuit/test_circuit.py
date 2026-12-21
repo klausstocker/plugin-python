@@ -305,17 +305,60 @@ class EvaluationTest(unittest.TestCase):
             ],
         }}
         actual = copy.deepcopy(teacher["solution"])
-        self.assertEqual(self.score(actual, teacher).punkteIst, 10)
+        baseline = self.score(actual, teacher)
+        self.assertEqual(baseline.punkteIst, 10)
+        self.assertNotIn("Hinweis:", baseline.feedback)
+
+        for port in ("v_plus", "v_minus"):
+            with self.subTest(port=port):
+                disconnected = copy.deepcopy(actual)
+                disconnected["topology"]["wires"] = [
+                    w for w in disconnected["topology"]["wires"] if w["end"]["port"] != port
+                ]
+                self.assertIn("ist nicht angeschlossen", self.score(disconnected, teacher).feedback)
 
         wires = actual["topology"]["wires"]
         wires[0]["end"]["port"] = "in_plus"
         self.assertEqual(self.score(actual, teacher).punkteIst, 2)
         wires[0]["end"]["port"] = "in_minus"
         wires[1]["end"]["port"], wires[2]["end"]["port"] = "v_minus", "v_plus"
-        self.assertEqual(self.score(actual, teacher).punkteIst, 2)
+        swapped = self.score(actual, teacher)
+        self.assertEqual(swapped.punkteIst, 2)
+        self.assertIn("V+ und V− des OPV sind vertauscht.", swapped.feedback)
+        wires[0]["end"]["port"] = "in_plus"
+        self.assertNotIn("sind vertauscht", self.score(actual, teacher).feedback)
+        wires[0]["end"]["port"] = "in_minus"
         wires.append(wire(6, ("amp", "v_plus"), ("amp", "v_minus")))
         score = self.score(actual, teacher)
         self.assertIn("kurzgeschlossen", score.feedback)
+        self.assertIn("V+ und V− des OPV liegen am selben Netz.", score.feedback)
+
+
+    def test_single_opamp_supply_value_and_grounded_negative_rail(self):
+        teacher = config()
+        teacher["solution"] = {"version": 1, "topology": {
+            "components": [
+                {"id": "amp", "kind": "opamp"},
+                {"id": "supply", "kind": "voltage", "value": 12},
+                {"id": "gnd", "kind": "ground"},
+            ],
+            "wires": [
+                wire(1, ("supply", "a"), ("amp", "v_plus")),
+                wire(2, ("supply", "b"), ("amp", "v_minus")),
+                wire(3, ("amp", "v_minus"), ("gnd", "a")),
+                wire(4, ("amp", "out"), ("amp", "in_minus")),
+            ],
+        }}
+        teacher["public"]["allowed"] = ["opamp", "voltage", "ground"]
+        answer = copy.deepcopy(teacher["solution"])
+        answer["topology"]["components"][1]["value"] = 12.1
+        score = self.score(answer, teacher)
+        self.assertEqual(score.punkteIst, 10)
+        self.assertNotIn("Hinweis:", score.feedback)
+        answer["topology"]["components"][1]["value"] = 9
+        score = self.score(answer, teacher)
+        self.assertEqual(score.punkteIst, 7)
+        self.assertIn("Die Versorgungsspannung am OPV liegt außerhalb der Toleranz.", score.feedback)
 
     def test_input_output_identity_and_presence(self):
         terminals = [{"id": name, "kind": "input_output"} for name in ("left", "right")]
