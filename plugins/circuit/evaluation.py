@@ -222,6 +222,56 @@ def inventory(graph: nx.Graph):
     return Counter(node["role"] for key, node in graph.nodes(data=True) if key[0] == "device")
 
 
+def fixed_terminal_nets(graph: nx.Graph) -> dict[str, tuple]:
+    """Resolve the same teacher-provided terminal IDs in both circuit graphs."""
+    result = {}
+    for device, attributes in graph.nodes(data=True):
+        terminal_id = attributes.get("terminal_id")
+        if terminal_id is not None:
+            port, = graph[device]
+            result[terminal_id] = next(node for node in graph[port] if node[0] == "net")
+    return result
+
+
+def topology_hint(actual: nx.Graph, expected: nx.Graph, *, try_diode: bool) -> str | None:
+    """Return one verified observation, not a reconstruction of the answer."""
+    actual_nets, expected_nets = fixed_terminal_nets(actual), fixed_terminal_nets(expected)
+    shared_ids = actual_nets.keys() & expected_nets.keys()
+    for terminal_id in shared_ids:
+        submitted, reference = actual_nets[terminal_id], expected_nets[terminal_id]
+        if actual.nodes[submitted]["role"] == "ground" and expected.nodes[reference]["role"] != "ground":
+            return "Ein vorgegebener Anschluss liegt direkt an Masse."
+    for terminal_id in shared_ids:
+        submitted, reference = actual_nets[terminal_id], expected_nets[terminal_id]
+        if (actual.nodes[submitted]["role"] != "ground" and actual.degree(submitted) == 1
+                and (expected.degree(reference) > 1 or expected.nodes[reference]["role"] == "ground")):
+            return "Ein vorgegebener Anschluss ist nicht verdrahtet."
+    by_net = {}
+    for terminal_id in shared_ids:
+        submitted, reference = actual_nets[terminal_id], expected_nets[terminal_id]
+        if by_net.setdefault(submitted, reference) != reference:
+            return "Zwei vorgegebene Anschlüsse sind direkt verbunden, obwohl sie getrennt sein sollen."
+
+    if not try_diode:
+        return None
+    diodes = [device for device, node in actual.nodes(data=True) if node["role"] == "diode"]
+    if len(diodes) != 1:
+        return None
+    a, b = actual[diodes[0]]
+    net_a = next(node for node in actual[a] if node[0] == "net")
+    net_b = next(node for node in actual[b] if node[0] == "net")
+    corrected = actual.copy()
+    corrected.remove_edges_from(((a, net_a), (b, net_b)))
+    corrected.add_edges_from(((a, net_b), (b, net_a)))
+    try:
+        # Only report polarity when changing it alone restores the topology.
+        if equivalent(unordered_series_graph(corrected), unordered_series_graph(expected)):
+            return "Die Diode ist verpolt."
+    except (MatchBudgetExceeded, RecursionError):
+        pass  # An optional hint must never change scoring or prevent generic feedback.
+    return None
+
+
 def evaluate(answer: str, config: str, grade: float, variables: VarHashDto | None = None) -> PluginScoreInfoDto:
     grade = grade if math.isfinite(grade) and grade >= 0 else 0
     score = PluginScoreInfoDto(punkteSoll=grade)
@@ -311,8 +361,12 @@ def evaluate(answer: str, config: str, grade: float, variables: VarHashDto | Non
         feedback.append("Der Bauteilbestand weicht ab.")
     if check_topology and shorted:
         feedback.append("Mindestens ein Bauteil ist kurzgeschlossen.")
-    elif check_topology and parts_match and not topology_matches:
-        feedback.append("Die Verschaltung weicht ab.")
+    if check_topology and not topology_matches:
+        hint = topology_hint(actual, expected, try_diode=parts_match and not shorted)
+        if hint:
+            feedback.append(f"Hinweis: {hint}")
+        elif parts_match and not shorted:
+            feedback.append("Die Verschaltung weicht ab.")
     if weights.values and topology_matches and not values_match:
         feedback.append("Mindestens ein Bauteilwert fehlt oder liegt außerhalb der Toleranz.")
     if weights.labels and topology_matches and not labels_match:

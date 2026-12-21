@@ -148,3 +148,41 @@ class SeriesOrderTest(unittest.TestCase):
         single = chain("R")
         single["topology"]["components"][-1]["value"] = 2000 / 3
         self.assertEqual(self.score(expected, single, labels=0).status, "FALSCH")
+
+    def test_check_reports_unexpected_ground_connection(self):
+        actual = chain("RL")
+        actual["topology"]["components"].append({"id": "gnd", "kind": "ground"})
+        actual["topology"]["wires"].append(
+            {"id": "gnd_wire", "start": {"id": "B", "port": "a"},
+             "end": {"id": "gnd", "port": "a"}}
+        )
+        self.assertIn("Hinweis: Ein vorgegebener Anschluss liegt direkt an Masse.",
+                      self.score(chain("RL"), actual).feedback)
+        self.assertNotIn("Hinweis:", self.score(actual, actual).feedback)
+
+    def test_check_reports_disconnected_fixed_terminal(self):
+        actual = chain("RL")
+        actual["topology"]["wires"].pop()
+        result = self.score(chain("RL"), actual)
+        self.assertEqual(result.punkteIst, 2)
+        self.assertIn("Hinweis: Ein vorgegebener Anschluss ist nicht verdrahtet.", result.feedback)
+
+    def test_check_reports_unexpected_connection_between_fixed_terminals(self):
+        actual = chain("RL", return_to_a=True)
+        actual["topology"]["wires"].append(
+            {"id": "bridge", "start": {"id": "A", "port": "a"},
+             "end": {"id": "B", "port": "a"}}
+        )
+        self.assertIn("Hinweis: Zwei vorgegebene Anschlüsse sind direkt verbunden",
+                      self.score(chain("RL"), actual).feedback)
+
+    def test_check_reports_only_confirmed_polarity_error(self):
+        result = self.score(chain("RD"), chain("DR", reversed_diodes="D"))
+        self.assertEqual(result.punkteIst, 2)
+        self.assertIn("Hinweis: Die Diode ist verpolt.", result.feedback)
+        self.assertNotIn("Hinweis:", self.score(chain("RD"), chain("DR")).feedback)
+        # Reversing the diode alone would not restore the misplaced probe.
+        ambiguous = self.score(chain("DR", probe="terminal"),
+                               chain("RD", probe="terminal", reversed_diodes="D"))
+        self.assertIn("Die Verschaltung weicht ab.", ambiguous.feedback)
+        self.assertNotIn("Hinweis:", ambiguous.feedback)
