@@ -27,8 +27,10 @@ The temporary configuration ID is used by the teacher dialog.
 Run builds from the repository root with `bash build.sh --no-push` on Linux
 or `build.bat --no-push` on Windows. The Programming Dockerfile is
 `plugins/programming/Dockerfile` and both images use the repository root as the
-build context. CI builds for AMD64 and ARM64 and grades three reference answers
-against the AMD64 Compose stack. To run the application directly from the
+build context. Builds and tests are run locally. To check three reference answers
+against a running local Compose stack, run
+`python scripts/check_compose_scores.py http://127.0.0.1:8209`.
+To run the application directly from the
 checkout with the optional local dialogs:
 
 ```bash
@@ -77,7 +79,7 @@ The build checks the source distribution by building the wheel from it. The
 test runner stages the application and tests outside the checkout without
 `plugins/programming/shared/`, verifies the installed package location, and exercises endpoints and
 bundled assets. Optional arguments select additional unittest modules, including
-Jobe integration tests when a Jobe server is available. CI runs the default suite.
+Jobe integration tests when a Jobe server is available.
 After testing a wheel, reinstall with `pip install -e .` to resume editable work.
 
 The Python execution URLs remain under `/pluginpython`. The C/C++ plugin uses
@@ -294,8 +296,9 @@ Omit the image argument to build all three images.
 Docker must be running with Linux container support. Git supplies the plugin's
 build hash. A source archive without `.git` uses `unknown` as the build hash.
 The scripts only build and publish; use the installation instructions below to
-deploy containers. GitHub Actions only validates builds on pull requests or
-manual runs; it no longer logs in or uploads images.
+deploy containers. GitHub is used solely for source code management. All tests,
+image builds, and Docker Hub uploads are performed on the local development
+computer. The repository has no GitHub Actions workflows.
 
 Without a Git tag directly on `HEAD`, selected images are uploaded as `latest`. With one or more
 lightweight or annotated tags on `HEAD`, selected images receive every exact Git
@@ -328,8 +331,7 @@ git push origin v1.2.3         # Records the release tag on GitHub
 ```
 
 This publishes `:v1.2.3` and `:latest` for all three image repositories. Local scripts build
-only the Docker engine's platform; the validation workflow checks AMD64 and
-ARM64 but does not publish multi-platform manifests.
+for the Docker engine's platform by default.
 
 ## Circuit plugin
 
@@ -826,6 +828,8 @@ die Endpunkte des regulaeren Plugins auf `http://localhost:8209`;
 
 ```powershell
 py -m unittest discover -s tests -v
+py -m unittest discover -s tests/circuit -v
+node --test tests/*.js
 ```
 
 Ruff und clang-format werden ueber die Plugin-Endpunkte geprueft, ohne lokale
@@ -1045,7 +1049,7 @@ Externe Open-API (wie Java `@RequestMapping("/pluginpython/api/open")`):
   1. `build.bat` läuft relativ zu seinem eigenen Verzeichnis (`%~dp0`) und fragt Git nur ab, wenn dort `.git` existiert. Dadurch wird `fatal: Needed a single revision` vermieden, wenn das Skript außerhalb eines Git-Checkouts liegt.
   2. Wenn Git verfügbar ist, verwendet `build.bat` `git -C "%~dp0." rev-parse --short HEAD`; ohne `.git` nutzt es `unknown`. Der Wert wird als Docker-Build-Argument `PLUGIN_BUILD_HASH` übergeben.
   3. Das Dockerfile ersetzt beim Image-Build den String in der kopierten `PythonConfigScript.js`, sodass die ausgelieferte JavaScript-Datei den Build-Commit direkt enthält.
-- Für CI/CD sollte entsprechend `docker build --build-arg PLUGIN_BUILD_HASH=$(git log -1 --format=%h 2>/dev/null || echo unknown) ...` verwendet werden.
+- Bei einem direkten lokalen Docker-Build muss `PLUGIN_BUILD_HASH` entsprechend übergeben werden.
 
 ## Absicherung der Code-Execution-Endpunkte
 - Betroffene Endpunkte: Ausführung, Formatierung, Prüfung und Bewertung unter `/pluginpython/`, `/plugincpp/` und `/pluginsql/`.

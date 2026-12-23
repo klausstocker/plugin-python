@@ -1,5 +1,13 @@
 # Repository instructions
 
+## GitHub and Docker publishing
+
+Use GitHub solely for source code management. Do not add GitHub Actions
+workflows or configure automated builds, tests, or publishing on GitHub.
+Run checks locally when needed. The repository owner builds Docker images and
+publishes them to Docker Hub from the local development computer using the
+existing build scripts.
+
 ## Browser tests
 
 Browser tests may be used temporarily during development to verify UI changes.
